@@ -1,0 +1,649 @@
+/**
+ * Editor-family conformance (#34, editor-core#3): runs `checkEditorConformanceSuite` from
+ * `@moenarch/editor-core/conformance` against Layer Editor's public entry points
+ * (`@moritzbrantner/layer-editor/core`, `/history`, `/serialization`, `/react`).
+ *
+ * Every capability the suite offers is either adapted below or listed in
+ * `notApplicableCapabilities` with the reason it is not adapted. Layer semantics stay in this
+ * repository; the adapter only maps layer commands onto the suite's generic mechanics.
+ */
+import {
+  checkEditorConformanceSuite,
+  type EditorConformanceImportDiagnostic,
+  type EditorConformanceSuite,
+} from "@moenarch/editor-core/conformance";
+import {
+  addLayerEditorLayer,
+  createLayerEditorUniqueId,
+  duplicateLayerEditorLayers,
+  groupLayerEditorLayers,
+  LayerEditorDocumentValidationError,
+  moveLayerEditorLayer,
+  moveLayerEditorLayerToGroup,
+  normalizeLayerEditorDocument,
+  removeLayerEditorLayers,
+  setLayerEditorLayerVisibility,
+  translateLayerEditorLayers,
+  updateLayerEditorGroup,
+  updateLayerEditorLayer,
+  type LayerEditorDocument,
+  type LayerEditorGroup,
+  type LayerEditorLayer,
+  type LayerEditorSelection,
+} from "@moritzbrantner/layer-editor/core";
+import {
+  commitLayerEditorHistory,
+  createLayerEditorHistory,
+  redoLayerEditorHistory,
+  undoLayerEditorHistory,
+  type LayerEditorHistoryState,
+} from "@moritzbrantner/layer-editor/history";
+import {
+  LayerEditorPanel,
+  useLayerEditorController,
+  type LayerEditorController,
+} from "@moritzbrantner/layer-editor/react";
+import {
+  currentLayerEditorSchemaVersion,
+  LayerEditorParseError,
+  layerEditorDocumentFormat,
+  parseLayerEditorDocument,
+  serializeLayerEditorDocument,
+} from "@moritzbrantner/layer-editor/serialization";
+import { act, cleanup, fireEvent, render, renderHook, within } from "@testing-library/react";
+import { afterEach, describe, expect, test, vi } from "vitest";
+
+type Document = LayerEditorDocument;
+type History = LayerEditorHistoryState;
+
+type Action =
+  | { type: "add-layer"; layer: LayerEditorLayer }
+  | { type: "select"; selection: LayerEditorSelection }
+  | { type: "rename"; layerId: string; label: string }
+  | { type: "translate"; layerIds: string[]; delta: { x: number; y: number } }
+  | { type: "toggle-visibility"; layerId: string }
+  | { type: "move-up"; layerId: string }
+  | { type: "move-to-group"; layerId: string; groupId: string }
+  | { type: "toggle-group-locked"; groupId: string }
+  | { type: "group"; group: LayerEditorGroup }
+  | { type: "duplicate"; layerIds: string[] }
+  | { type: "remove"; layerIds: string[] };
+
+function normalized(document: Document): Document {
+  return normalizeLayerEditorDocument(document);
+}
+
+/**
+ * The controller, history and imports only ever hold normalized documents, so the suite starts
+ * from one. Opaque layer, group and source data ride along through every action.
+ */
+function createDocument(): Document {
+  return normalized({
+    layers: [
+      {
+        id: "background",
+        kind: "image",
+        label: "Background",
+        sourceId: "photo",
+        bounds: { x: 0, y: 0, width: 400, height: 300 },
+        data: { plugin: { opaque: [1, "two", null] } },
+      },
+      { id: "mask", kind: "mask", label: "Mask", opacity: 0.5, parentGroupId: "content" },
+      {
+        id: "labels",
+        kind: "text",
+        label: "Labels",
+        bounds: { x: 20, y: 20, width: 120, height: 40, rotation: 15 },
+        style: { fill: "#ffffff" },
+      },
+      { id: "overlay", kind: "shape", label: "Overlay", blendMode: "multiply" },
+    ],
+    groups: [{ id: "content", label: "Content", layerIds: ["mask"], data: { color: "teal" } }],
+    sources: [{ id: "photo", kind: "image", label: "Photo", data: { url: "/photo.png" } }],
+  });
+}
+
+/** Every action targets the initial document, so each also runs on its own (read-only check). */
+const actions: readonly Action[] = [
+  {
+    type: "add-layer",
+    layer: {
+      id: "sticker",
+      kind: "shape",
+      label: "Sticker",
+      bounds: { x: 200, y: 100, width: 50, height: 50 },
+    },
+  },
+  { type: "select", selection: { layerIds: ["labels"], primaryLayerId: "labels" } },
+  { type: "rename", layerId: "labels", label: "Captions" },
+  { type: "translate", layerIds: ["background", "labels"], delta: { x: 10, y: -5 } },
+  { type: "toggle-visibility", layerId: "overlay" },
+  { type: "move-up", layerId: "labels" },
+  { type: "move-to-group", layerId: "overlay", groupId: "content" },
+  { type: "toggle-group-locked", groupId: "content" },
+  { type: "group", group: { id: "pair", label: "Pair", layerIds: ["background", "labels"] } },
+  { type: "duplicate", layerIds: ["mask"] },
+  { type: "remove", layerIds: ["overlay"] },
+];
+
+/** The id the controller's duplicate command gives each copy (`<id>-copy`, made unique). */
+function duplicateWithControllerIds(document: Document, layerIds: readonly string[]) {
+  return duplicateLayerEditorLayers(document, layerIds, {
+    createId: (layerId, existingIds) => createLayerEditorUniqueId(`${layerId}-copy`, existingIds),
+  });
+}
+
+function findLayer(document: Document, layerId: string) {
+  return document.layers.find((layer) => layer.id === layerId)!;
+}
+
+/** Applies an action through the layer operations the controller commits. */
+function apply(document: Document, action: Action): Document {
+  switch (action.type) {
+    case "add-layer":
+      return addLayerEditorLayer(document, action.layer);
+    case "select":
+      // Selection is editor state, never part of the Layer Editor Document.
+      return document;
+    case "rename":
+      return updateLayerEditorLayer(document, action.layerId, { label: action.label });
+    case "translate":
+      return translateLayerEditorLayers(document, action.layerIds, action.delta);
+    case "toggle-visibility":
+      return setLayerEditorLayerVisibility(
+        document,
+        action.layerId,
+        !(findLayer(document, action.layerId).visible ?? true),
+      );
+    case "move-up": {
+      const index = document.layers.findIndex((layer) => layer.id === action.layerId);
+      return moveLayerEditorLayer(document, action.layerId, index - 1);
+    }
+    case "move-to-group":
+      return moveLayerEditorLayerToGroup(document, action.layerId, action.groupId);
+    case "toggle-group-locked": {
+      const group = document.groups?.find((candidate) => candidate.id === action.groupId);
+      return updateLayerEditorGroup(document, action.groupId, {
+        locked: !(group?.locked ?? false),
+      });
+    }
+    case "group":
+      return groupLayerEditorLayers(document, action.group);
+    case "duplicate":
+      return duplicateWithControllerIds(document, action.layerIds);
+    case "remove":
+      return removeLayerEditorLayers(document, action.layerIds);
+  }
+}
+
+function commit(history: History, document: Document): History {
+  return commitLayerEditorHistory(history, document);
+}
+
+const customDataCases = [
+  {
+    name: "opaque layer, group and source data and style",
+    document: normalized({
+      layers: [
+        {
+          id: "plugin",
+          kind: "x-vendor/plugin",
+          label: "Plugin layer",
+          parentGroupId: "group",
+          sourceId: "feed",
+          style: { filters: [{ kind: "blur", radius: 2 }], vars: { "--tint": null } },
+          data: {
+            unknownPlugin: { version: 3, settings: { nested: [{ deep: true }, null, "ü"] } },
+            emptyObject: {},
+            emptyArray: [],
+            zero: 0,
+            negative: -1.5,
+          },
+        },
+      ],
+      groups: [
+        {
+          id: "group",
+          label: "Group",
+          layerIds: ["plugin"],
+          data: { "x-vendor": { trace: ["a", "b"] } },
+        },
+      ],
+      sources: [{ id: "feed", kind: "x-vendor/feed", data: { endpoint: { retries: 0 } } }],
+      viewport: { x: -40, y: 12.5, zoom: 1.25 },
+    }),
+  },
+];
+
+function documentFileText(document: unknown) {
+  return JSON.stringify(serializeLayerEditorDocument(document as Document));
+}
+
+function parseDocumentFile(text: string): Document {
+  return parseLayerEditorDocument(JSON.parse(text));
+}
+
+function envelopeText(document: unknown, overrides: Record<string, unknown> = {}) {
+  return JSON.stringify({
+    format: layerEditorDocumentFormat,
+    schemaVersion: currentLayerEditorSchemaVersion,
+    document,
+    ...overrides,
+  });
+}
+
+/** The document-file import boundary: a rejected file leaves the open document untouched. */
+function attemptDocumentImport(document: Document, text: string) {
+  try {
+    return { document: parseDocumentFile(text), diagnostics: [] };
+  } catch (error) {
+    let diagnostics: EditorConformanceImportDiagnostic[];
+    if (error instanceof LayerEditorParseError) {
+      diagnostics = error.issues.map(({ message, path }) => ({ message, path }));
+    } else if (error instanceof LayerEditorDocumentValidationError) {
+      diagnostics = error.diagnostics.map(({ message, path }) => ({ message, path }));
+    } else {
+      diagnostics = [{ message: error instanceof Error ? error.message : String(error) }];
+    }
+    return { document, diagnostics };
+  }
+}
+
+/**
+ * Runs one suite action as the registered command of the public `useLayerEditorController`,
+ * returning the document it emits (or the input when it emits none). Selection changes go to
+ * `onSelectionChange`, as in a controlled panel.
+ */
+function executeControllerCommand(document: Document, action: Action, readOnly: boolean): Document {
+  let emitted: Document | undefined;
+  const { result, unmount } = renderHook(() =>
+    useLayerEditorController({
+      document,
+      readOnly,
+      onDocumentChange: (next) => {
+        emitted = next;
+      },
+      onSelectionChange: () => {},
+    }),
+  );
+  const run = (command: (controller: LayerEditorController) => void) =>
+    act(() => command(result.current));
+
+  switch (action.type) {
+    case "add-layer":
+      run((controller) => controller.addLayer(action.layer));
+      break;
+    case "select":
+      run((controller) =>
+        controller.selectLayers(action.selection.layerIds, action.selection.primaryLayerId),
+      );
+      break;
+    case "rename":
+      run((controller) => controller.renameLayer(action.layerId, action.label));
+      break;
+    case "translate":
+      // Canvas transforms are host gestures; hosts commit their result through the controller.
+      run((controller) =>
+        controller.commitDocument(
+          translateLayerEditorLayers(controller.document, action.layerIds, action.delta),
+        ),
+      );
+      break;
+    case "toggle-visibility":
+      run((controller) => controller.toggleLayerVisibility(action.layerId));
+      break;
+    case "move-up":
+      run((controller) => controller.moveLayer(action.layerId, "up"));
+      break;
+    case "move-to-group":
+      run((controller) => controller.moveLayerToGroup(action.layerId, action.groupId));
+      break;
+    case "toggle-group-locked":
+      run((controller) => controller.toggleGroupLocked(action.groupId));
+      break;
+    case "group":
+      run((controller) => controller.addGroup(action.group));
+      break;
+    case "duplicate":
+      run((controller) => controller.duplicateLayers(action.layerIds));
+      break;
+    case "remove":
+      run((controller) => controller.removeLayers(action.layerIds));
+      break;
+  }
+  unmount();
+  return emitted ?? document;
+}
+
+function createDataTransfer() {
+  const data = new Map<string, string>();
+  return {
+    effectAllowed: "none",
+    getData: vi.fn((key: string) => data.get(key) ?? ""),
+    setData: vi.fn((key: string, value: string) => data.set(key, value)),
+  } as unknown as DataTransfer;
+}
+
+/**
+ * Renders `LayerEditorPanel` bound to `history` (the host wiring that enables undo/redo), runs a
+ * gesture on it, and returns the history the panel last reported.
+ */
+function onHistoryPanel(history: History, gesture: (panel: HTMLElement) => void): History {
+  let latest = history;
+  const { container, unmount } = render(
+    <LayerEditorPanel
+      document={history.present}
+      history={history}
+      onHistoryChange={(next) => {
+        latest = next;
+      }}
+    />,
+  );
+  gesture(container);
+  unmount();
+  return latest;
+}
+
+function layerRow(panel: HTMLElement, label: string) {
+  return within(panel).getByText(label).closest<HTMLElement>('[role="treeitem"]')!;
+}
+
+const suite: EditorConformanceSuite<Document, Action, History, string, never, never, string> = {
+  createDocument,
+  actions,
+  apply,
+  normalization: { normalize: normalized },
+  // `/history` is the undo stack the panel and controller commit to. It is document-only: see
+  // `notApplicableCapabilities`.
+  history: {
+    create: createLayerEditorHistory,
+    apply: (history, action) => commit(history, apply(history.present, action)),
+    undo: undoLayerEditorHistory,
+    redo: redoLayerEditorHistory,
+    getDocument: (history) => history.present,
+  },
+  // Export / import of a document file (the versioned envelope).
+  serialization: {
+    serialize: documentFileText,
+    parse: parseDocumentFile,
+    cases: customDataCases,
+  },
+  /**
+   * Schema version 1 files are upgraded by the built-in migration. `migrate` re-exports a legacy
+   * file at the current schema version, as saving an opened legacy file does.
+   */
+  migration: {
+    migrate: (text) => documentFileText(parseDocumentFile(text)),
+    parse: parseDocumentFile,
+    cases: [
+      {
+        name: "schema v1 file with sparse layer and group fields",
+        input: envelopeText(
+          {
+            layers: [
+              { id: "layer", kind: "shape", label: "Layer", parentGroupId: "group" },
+              { id: "loose", kind: "text", label: "Loose", visible: false },
+            ],
+            groups: [{ id: "group", label: "Group", layerIds: ["layer"] }],
+          },
+          { schemaVersion: 1 },
+        ),
+        expectedDocument: {
+          layers: [
+            {
+              id: "layer",
+              kind: "shape",
+              label: "Layer",
+              parentGroupId: "group",
+              blendMode: "normal",
+              locked: false,
+              opacity: 1,
+              visible: true,
+            },
+            {
+              id: "loose",
+              kind: "text",
+              label: "Loose",
+              blendMode: "normal",
+              locked: false,
+              opacity: 1,
+              visible: false,
+            },
+          ],
+          groups: [
+            {
+              id: "group",
+              label: "Group",
+              layerIds: ["layer"],
+              blendMode: "normal",
+              locked: false,
+              opacity: 1,
+              visible: true,
+            },
+          ],
+          viewport: { x: 0, y: 0, zoom: 1 },
+        },
+      },
+      {
+        name: "schema v1 file keeps opaque data, style, sources and viewport",
+        input: envelopeText(
+          {
+            layers: [
+              {
+                id: "layer",
+                kind: "x-vendor/plugin",
+                label: "Layer",
+                sourceId: "feed",
+                style: { fill: "#000000" },
+                data: { nested: { list: [1, null, "x"] } },
+              },
+            ],
+            sources: [{ id: "feed", kind: "geojson", data: { url: "/data.json" } }],
+            viewport: { x: 5, y: -5, zoom: 2 },
+          },
+          { schemaVersion: 1 },
+        ),
+        expectedDocument: {
+          layers: [
+            {
+              id: "layer",
+              kind: "x-vendor/plugin",
+              label: "Layer",
+              sourceId: "feed",
+              style: { fill: "#000000" },
+              data: { nested: { list: [1, null, "x"] } },
+              blendMode: "normal",
+              locked: false,
+              opacity: 1,
+              visible: true,
+            },
+          ],
+          sources: [{ id: "feed", kind: "geojson", data: { url: "/data.json" } }],
+          viewport: { x: 5, y: -5, zoom: 2 },
+        },
+      },
+    ],
+  },
+  invalidImports: {
+    cases: [
+      { name: "malformed JSON", input: "{ not json" },
+      { name: "not an object", input: JSON.stringify(["layers"]) },
+      {
+        name: "unsupported future schema version",
+        input: envelopeText(createDocument(), {
+          schemaVersion: currentLayerEditorSchemaVersion + 1,
+        }),
+      },
+      {
+        name: "non-numeric schema version",
+        input: envelopeText(createDocument(), { schemaVersion: "2" }),
+      },
+      {
+        name: "envelope without a document object",
+        input: envelopeText(null),
+      },
+      {
+        name: "layer without an id",
+        input: envelopeText({ layers: [{ kind: "shape", label: "No id" }] }),
+      },
+      {
+        name: "duplicate layer ids",
+        input: envelopeText({
+          layers: [
+            { id: "a", kind: "shape", label: "A" },
+            { id: "a", kind: "shape", label: "A again" },
+          ],
+        }),
+      },
+      {
+        name: "layer in a missing group",
+        input: envelopeText({
+          layers: [{ id: "a", kind: "shape", label: "A", parentGroupId: "missing" }],
+        }),
+      },
+      {
+        name: "layer referencing a missing source",
+        input: envelopeText({
+          layers: [{ id: "a", kind: "image", label: "A", sourceId: "missing" }],
+        }),
+      },
+    ],
+    attempt: attemptDocumentImport,
+  },
+  // Each suite action runs as the registered controller command on a read-only controller.
+  readOnly: {
+    execute: (document, action) => executeControllerCommand(document, action, true),
+  },
+  /**
+   * The panel's layer drag-and-drop and inline rename are Layer Editor's own gestures, so they run
+   * on a rendered `LayerEditorPanel` wired to the history. Layer Editor has no resize gesture:
+   * geometry gestures belong to the host canvas.
+   */
+  interactions: {
+    cancelled: [
+      {
+        name: "layer drag ended without a drop",
+        cancel: (history) =>
+          onHistoryPanel(history, (panel) => {
+            const dataTransfer = createDataTransfer();
+            fireEvent.dragStart(layerRow(panel, "Sticker"), { dataTransfer });
+            fireEvent.dragOver(layerRow(panel, "Mask"), { clientY: 1, dataTransfer });
+            fireEvent.dragEnd(layerRow(panel, "Sticker"), { dataTransfer });
+          }),
+      },
+      {
+        name: "layer dropped back onto itself",
+        cancel: (history) =>
+          onHistoryPanel(history, (panel) => {
+            const dataTransfer = createDataTransfer();
+            fireEvent.dragStart(layerRow(panel, "Sticker"), { dataTransfer });
+            fireEvent.dragOver(layerRow(panel, "Sticker"), { clientY: 1, dataTransfer });
+            fireEvent.drop(layerRow(panel, "Sticker"), { dataTransfer });
+            fireEvent.dragEnd(layerRow(panel, "Sticker"), { dataTransfer });
+          }),
+      },
+      {
+        name: "inline rename cancelled with Escape",
+        cancel: (history) =>
+          onHistoryPanel(history, (panel) => {
+            const row = layerRow(panel, "Sticker");
+            act(() => row.focus());
+            fireEvent.keyDown(row, { key: "F2" });
+            const input = within(panel).getByRole("textbox", { name: "Rename Sticker" });
+            fireEvent.change(input, { target: { value: "Discarded" } });
+            fireEvent.keyDown(input, { key: "Escape" });
+          }),
+      },
+    ],
+  },
+};
+
+/**
+ * Capabilities without an adapter, and why. Adding one of these adapters means removing it here.
+ */
+const notApplicableCapabilities = {
+  "history.getSelection":
+    "`/history` records document snapshots only (CONTEXT.md, History State). The controller keeps " +
+    "selection as host-controlled state beside it and, on undo/redo, prunes the current " +
+    "selection to the restored document instead of restoring the selection of that entry. " +
+    "Known exclusion: moritzbrantner/layer-editor#110.",
+  persistence:
+    "Layer Editor has no persistence API: hosts own storage and save the document file " +
+    "(serializeLayerEditorDocument), which the serialization adapter already covers.",
+  dirtyState:
+    "Layer Editor has no dirty/saved state or markSaved API; save status is host-owned. " +
+    "Adapting `canUndo` or history length would invent a dirty flag the package does not have.",
+} as const;
+
+afterEach(() => {
+  cleanup();
+});
+
+describe("editor-core conformance", () => {
+  test("Layer Editor passes the editor-family conformance suite", () => {
+    const result = checkEditorConformanceSuite(suite);
+    expect(result.issues).toEqual([]);
+    expect(result.ok).toBe(true);
+  });
+
+  test("records every capability it does not adapt", () => {
+    expect(suite.history?.getSelection).toBeUndefined();
+    expect(suite.persistence).toBeUndefined();
+    expect(suite.dirtyState).toBeUndefined();
+    for (const reason of Object.values(notApplicableCapabilities)) {
+      expect(reason.length).toBeGreaterThan(0);
+    }
+  });
+
+  test("the read-only adapter reaches commands that do edit when the controller is writable", () => {
+    // Guards against a vacuous read-only check: the same commands must change the document.
+    for (const action of actions.filter((candidate) => candidate.type !== "select")) {
+      const document = createDocument();
+      expect(executeControllerCommand(document, action, false), action.type).not.toEqual(document);
+    }
+  });
+
+  test("the writable controller commands match the transitions the suite applies", () => {
+    for (const action of actions) {
+      const document = createDocument();
+      expect(normalized(executeControllerCommand(document, action, false)), action.type).toEqual(
+        normalized(apply(document, action)),
+      );
+    }
+  });
+
+  test("the migration adapter re-exports legacy files at the current schema version", () => {
+    for (const migrationCase of suite.migration!.cases) {
+      expect(JSON.parse(migrationCase.input).schemaVersion).toBe(1);
+      expect(JSON.parse(suite.migration!.migrate(migrationCase.input)).schemaVersion).toBe(
+        currentLayerEditorSchemaVersion,
+      );
+    }
+  });
+
+  test("the conformance adapter detects a gesture that enters history", () => {
+    // Guards against a vacuous interaction check: completing the same drag must be reported.
+    const result = checkEditorConformanceSuite({
+      ...suite,
+      interactions: {
+        cancelled: [
+          {
+            name: "completed layer drag",
+            cancel: (history) =>
+              onHistoryPanel(history, (panel) => {
+                const dataTransfer = createDataTransfer();
+                const target = layerRow(panel, "Captions");
+                vi.spyOn(target, "getBoundingClientRect").mockReturnValue(
+                  new DOMRect(0, 0, 100, 40),
+                );
+                fireEvent.dragStart(layerRow(panel, "Sticker"), { dataTransfer });
+                fireEvent.dragOver(target, { clientY: 1, dataTransfer });
+                fireEvent.drop(target, { dataTransfer });
+              }),
+          },
+        ],
+      },
+    });
+    expect(result.issues.map((issue) => issue.capability)).toContain("interaction");
+  });
+});
