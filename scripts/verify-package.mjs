@@ -38,7 +38,12 @@ const packOutput = execFileSync("npm", ["pack", "--dry-run", "--ignore-scripts",
   cwd: rootDir,
   encoding: "utf8",
 });
-const [packInfo] = JSON.parse(packOutput);
+// npm 12 keys reports by package name. Older releases return an array.
+const reports = Object.values(JSON.parse(packOutput));
+if (reports.length !== 1 || reports[0]?.name !== packageJson.name) {
+  fail(`Expected one npm pack report for ${packageJson.name}.`);
+}
+const [packInfo] = reports;
 const packedFiles = new Set(packInfo.files.map((file) => file.path));
 const requiredPackedFiles = [
   "package.json",

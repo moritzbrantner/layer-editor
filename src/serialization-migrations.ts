@@ -1,4 +1,5 @@
 import {
+  joinEditorParsePath as withPath,
   migrateEditorDocument,
   type EditorDocumentMigrations,
   type SerializedEditorDocument,
@@ -7,7 +8,6 @@ import {
 import { isRecord } from "./document-guards";
 import { layerEditorDocumentAdapter } from "./serialization-adapter";
 import { normalizeLayerEditorParseError, throwParseError } from "./serialization-errors";
-import { withPath } from "./serialization-path";
 import {
   currentLayerEditorSchemaVersion,
   layerEditorDocumentFormat,

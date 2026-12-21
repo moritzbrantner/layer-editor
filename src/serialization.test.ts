@@ -1,6 +1,7 @@
 import {
   LayerEditorParseError,
   currentLayerEditorSchemaVersion,
+  layerEditorDocumentAdapter,
   layerEditorDocumentFormat,
   parseLayerEditorDocument,
   readLayerEditorDocument,
@@ -52,6 +53,56 @@ describe("@moritzbrantner/layer-editor serialization", () => {
 
   test("throws parse errors for invalid inputs", () => {
     expect(() => parseLayerEditorDocument({ layers: [{ id: 1 }] })).toThrow(LayerEditorParseError);
+  });
+
+  test.each([
+    [{ layers: [{ ...document.layers[0], id: 8 }] }, "layers[0].id", "Expected string."],
+    [
+      { layers: [{ ...document.layers[0], locked: null }] },
+      "layers[0].locked",
+      "Expected boolean.",
+    ],
+    [
+      { layers: [{ ...document.layers[0], opacity: Infinity }] },
+      "layers[0].opacity",
+      "Expected finite number.",
+    ],
+    [
+      { layers: [{ ...document.layers[0], blendMode: "unknown" }] },
+      "layers[0].blendMode",
+      "Expected layer blend mode.",
+    ],
+    [
+      { ...document, sources: [{ id: "s", kind: "image", label: 1 }] },
+      "sources[0].label",
+      "Expected string.",
+    ],
+    [
+      { ...document, groups: [{ id: "g", label: "", layerIds: ["layer", 3] }] },
+      "groups[0].layerIds",
+      "Expected string array.",
+    ],
+    [
+      { ...document, viewport: { x: 0, y: 1, zoom: NaN } },
+      "viewport.zoom",
+      "Expected finite number.",
+    ],
+  ] as const)("preserves scalar diagnostics for %j", (input, path, message) => {
+    const wrapped = { ...serializeLayerEditorDocument(document), document: input };
+    for (const [prefix, read] of [
+      ["", () => parseLayerEditorDocument(input)],
+      ["", () => parseLayerEditorDocument(wrapped)],
+      ["project.", () => readLayerEditorDocument(input, "project")],
+      ["project.", () => readLayerEditorDocument(wrapped, "project")],
+      ["project.", () => layerEditorDocumentAdapter.read(input, "project")],
+    ] as const) {
+      expect(read).toThrow(
+        expect.objectContaining({
+          name: "LayerEditorParseError",
+          issues: [{ code: "invalid-document", path: prefix + path, message }],
+        }),
+      );
+    }
   });
 
   test("throws parse errors for unsupported wrapped schema versions", () => {

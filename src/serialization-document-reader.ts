@@ -1,18 +1,17 @@
-import { EditorJsonParseError } from "@moenarch/editor-core";
+import {
+  EditorJsonParseError,
+  joinEditorParsePath as withPath,
+  readOptionalEditorInput,
+  requireEditorBoolean,
+  requireEditorFiniteNumber,
+  requireEditorString,
+  requireEditorStringArray,
+} from "@moenarch/editor-core";
 
 import { isRecord } from "./document-guards";
 import { validateLayerEditorDocument } from "./document-validation";
-import { throwParseError } from "./serialization-errors";
-import { withPath } from "./serialization-path";
-import {
-  optionalBlendMode,
-  optionalBoolean,
-  optionalNumber,
-  optionalString,
-  requiredNumber,
-  requiredString,
-  requiredStringArray,
-} from "./serialization-scalars";
+import { normalizeLayerEditorParseError, throwParseError } from "./serialization-errors";
+import { optionalBlendMode } from "./serialization-scalars";
 import type { LayerEditorDocument } from "./types";
 
 export function readValidatedLayerEditorDocument(input: unknown, path = ""): LayerEditorDocument {
@@ -32,7 +31,15 @@ export function readValidatedLayerEditorDocument(input: unknown, path = ""): Lay
 }
 
 export function readLayerEditorDocumentInput(input: unknown, path: string): LayerEditorDocument {
-  const maybeSerialized = input;
+  // Direct reads and adapter reads also expose Layer Editor's diagnostic contract.
+  try {
+    return readDocumentFields(input, path);
+  } catch (error) {
+    throw normalizeLayerEditorParseError(error);
+  }
+}
+
+function readDocumentFields(maybeSerialized: unknown, path: string): LayerEditorDocument {
   if (!isRecord(maybeSerialized)) {
     throwParseError("invalid-document", path, "Expected document object.");
   }
@@ -70,19 +77,35 @@ function readLayer(input: unknown, path: string) {
   }
 
   return {
-    id: requiredString(input.id, withPath(path, "id")),
-    label: requiredString(input.label, withPath(path, "label")),
-    kind: requiredString(input.kind, withPath(path, "kind")),
+    id: requireEditorString(input.id, withPath(path, "id")),
+    label: requireEditorString(input.label, withPath(path, "label")),
+    kind: requireEditorString(input.kind, withPath(path, "kind")),
     blendMode: optionalBlendMode(input.blendMode, withPath(path, "blendMode")),
     bounds:
       input.bounds === undefined ? undefined : readBounds(input.bounds, withPath(path, "bounds")),
     data: isRecord(input.data) ? input.data : undefined,
-    locked: optionalBoolean(input.locked, withPath(path, "locked")),
-    opacity: optionalNumber(input.opacity, withPath(path, "opacity")),
-    parentGroupId: optionalString(input.parentGroupId, withPath(path, "parentGroupId")),
-    sourceId: optionalString(input.sourceId, withPath(path, "sourceId")),
+    locked: readOptionalEditorInput(input.locked, withPath(path, "locked"), requireEditorBoolean),
+    opacity: readOptionalEditorInput(
+      input.opacity,
+      withPath(path, "opacity"),
+      requireEditorFiniteNumber,
+    ),
+    parentGroupId: readOptionalEditorInput(
+      input.parentGroupId,
+      withPath(path, "parentGroupId"),
+      requireEditorString,
+    ),
+    sourceId: readOptionalEditorInput(
+      input.sourceId,
+      withPath(path, "sourceId"),
+      requireEditorString,
+    ),
     style: isRecord(input.style) ? input.style : undefined,
-    visible: optionalBoolean(input.visible, withPath(path, "visible")),
+    visible: readOptionalEditorInput(
+      input.visible,
+      withPath(path, "visible"),
+      requireEditorBoolean,
+    ),
   };
 }
 
@@ -92,15 +115,27 @@ function readGroup(input: unknown, path: string) {
   }
 
   return {
-    id: requiredString(input.id, withPath(path, "id")),
-    label: requiredString(input.label, withPath(path, "label")),
-    layerIds: requiredStringArray(input.layerIds, withPath(path, "layerIds")),
+    id: requireEditorString(input.id, withPath(path, "id")),
+    label: requireEditorString(input.label, withPath(path, "label")),
+    layerIds: requireEditorStringArray(input.layerIds, withPath(path, "layerIds")),
     blendMode: optionalBlendMode(input.blendMode, withPath(path, "blendMode")),
-    collapsed: optionalBoolean(input.collapsed, withPath(path, "collapsed")),
+    collapsed: readOptionalEditorInput(
+      input.collapsed,
+      withPath(path, "collapsed"),
+      requireEditorBoolean,
+    ),
     data: isRecord(input.data) ? input.data : undefined,
-    locked: optionalBoolean(input.locked, withPath(path, "locked")),
-    opacity: optionalNumber(input.opacity, withPath(path, "opacity")),
-    visible: optionalBoolean(input.visible, withPath(path, "visible")),
+    locked: readOptionalEditorInput(input.locked, withPath(path, "locked"), requireEditorBoolean),
+    opacity: readOptionalEditorInput(
+      input.opacity,
+      withPath(path, "opacity"),
+      requireEditorFiniteNumber,
+    ),
+    visible: readOptionalEditorInput(
+      input.visible,
+      withPath(path, "visible"),
+      requireEditorBoolean,
+    ),
   };
 }
 
@@ -110,10 +145,10 @@ function readSource(input: unknown, path: string) {
   }
 
   return {
-    id: requiredString(input.id, withPath(path, "id")),
-    kind: requiredString(input.kind, withPath(path, "kind")),
+    id: requireEditorString(input.id, withPath(path, "id")),
+    kind: requireEditorString(input.kind, withPath(path, "kind")),
     data: isRecord(input.data) ? input.data : undefined,
-    label: optionalString(input.label, withPath(path, "label")),
+    label: readOptionalEditorInput(input.label, withPath(path, "label"), requireEditorString),
   };
 }
 
@@ -123,11 +158,15 @@ function readBounds(input: unknown, path: string) {
   }
 
   return {
-    x: requiredNumber(input.x, withPath(path, "x")),
-    y: requiredNumber(input.y, withPath(path, "y")),
-    width: requiredNumber(input.width, withPath(path, "width")),
-    height: requiredNumber(input.height, withPath(path, "height")),
-    rotation: optionalNumber(input.rotation, withPath(path, "rotation")),
+    x: requireEditorFiniteNumber(input.x, withPath(path, "x")),
+    y: requireEditorFiniteNumber(input.y, withPath(path, "y")),
+    width: requireEditorFiniteNumber(input.width, withPath(path, "width")),
+    height: requireEditorFiniteNumber(input.height, withPath(path, "height")),
+    rotation: readOptionalEditorInput(
+      input.rotation,
+      withPath(path, "rotation"),
+      requireEditorFiniteNumber,
+    ),
   };
 }
 
@@ -137,8 +176,8 @@ function readViewport(input: unknown, path: string) {
   }
 
   return {
-    x: requiredNumber(input.x, withPath(path, "x")),
-    y: requiredNumber(input.y, withPath(path, "y")),
-    zoom: requiredNumber(input.zoom, withPath(path, "zoom")),
+    x: requireEditorFiniteNumber(input.x, withPath(path, "x")),
+    y: requireEditorFiniteNumber(input.y, withPath(path, "y")),
+    zoom: requireEditorFiniteNumber(input.zoom, withPath(path, "zoom")),
   };
 }
