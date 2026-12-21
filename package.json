@@ -74,8 +74,8 @@
     "verify": "bun run verify:registry"
   },
   "dependencies": {
-    "@moenarch/editor-core": "git+https://github.com/moritzbrantner/editor-core.git#cdeadf3d994da72ed644f6bc8a48d31712aa9677",
-    "@moritzbrantner/ui": "git+https://github.com/moritzbrantner/ui.git#ba5b5b81e997fa7e43250c27291a62ff0fd31211",
+    "@moenarch/editor-core": "github:moritzbrantner/editor-core#5bfcb28a8532a4eb4084e9397b4faad9f9db9277",
+    "@moritzbrantner/ui": "github:moritzbrantner/ui#6b0d9688b6289134d80a71fc11efcf20e821da22",
     "lucide-react": "^1.17.0"
   },
   "devDependencies": {
@@ -102,14 +102,7 @@
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },
-  "overrides": {
-    "@moritzbrantner/ui": "git+https://github.com/moritzbrantner/ui.git#ba5b5b81e997fa7e43250c27291a62ff0fd31211"
-  },
   "engines": {
     "node": ">=20.19"
-  },
-  "trustedDependencies": [
-    "@moenarch/editor-core",
-    "@moritzbrantner/ui"
-  ]
+  }
 }

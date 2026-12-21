@@ -3,5 +3,18 @@
   "extends": [
     "github>moritzbrantner/coding-agent-conventions"
   ],
-  "platformAutomerge": true
+  "platformAutomerge": true,
+  "packageRules": [
+    {
+      "description": "Pin built dist commits manually. Default-branch digests have no build output.",
+      "matchPackageNames": [
+        "@moenarch/editor-core",
+        "@moritzbrantner/ui"
+      ],
+      "matchUpdateTypes": [
+        "digest"
+      ],
+      "enabled": false
+    }
+  ]
 }
