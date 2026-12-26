@@ -1,8 +1,14 @@
-@import "tailwindcss";
+@import "@moritzbrantner/ui/studio/styles.css";
+@import "@moritzbrantner/ui/component-sources.css";
+
+@source "./**/*.{ts,tsx}";
 
 @layer base {
   :root {
     line-height: 1.5;
+    /* The theme reads these two, but its Tailwind build does not write them out. */
+    --radius-md: calc(var(--radius) - 2px);
+    --radius-xl: calc(var(--radius) + 4px);
   }
 
   * {
@@ -33,36 +39,13 @@
 }
 
 @layer components {
-  .geo-preview,
-  .svg-preview {
-    @apply block aspect-[19/12] max-h-[560px] w-full rounded-lg shadow-[inset_0_0_0_1px_rgba(33,48,45,0.14)];
+  .example-canvas {
+    @apply cursor-grab touch-none outline-none select-none active:cursor-grabbing;
   }
 
-  .image-preview {
-    @apply relative mx-auto aspect-[19/12] max-h-[560px] overflow-hidden rounded-lg shadow-[inset_0_0_0_1px_rgba(33,48,45,0.16)];
-    background:
-      linear-gradient(135deg, rgba(255, 255, 255, 0.42) 25%, transparent 25%) 0 0 / 28px 28px,
-      linear-gradient(135deg, transparent 75%, rgba(255, 255, 255, 0.42) 75%) 0 0 / 28px 28px,
-      #cbd3ce;
-    width: min(100%, 760px);
-  }
-
-  .image-layer,
-  .image-overlay,
-  .image-caption {
-    @apply absolute;
-  }
-
-  .image-layer {
-    @apply block object-cover;
-  }
-
-  .image-overlay {
-    @apply rounded-sm;
-  }
-
-  .image-caption {
-    @apply flex items-center bg-[#1f2c29]/75 px-6 text-[clamp(1.2rem,3vw,2.4rem)] font-extrabold tracking-normal;
+  .example-canvas:focus-visible {
+    outline: 3px solid var(--ring);
+    outline-offset: -3px;
   }
 
   .map-label {
@@ -74,18 +57,29 @@
     stroke-width: 5px;
   }
 
-  .svg-wordmark {
-    @apply text-[74px] font-black tracking-normal;
+  /* A light line under a dashed one, so the box shows on light and dark layers alike. */
+  .selection-boxes rect {
+    fill: none;
+    stroke: #fff;
+    stroke-width: 4px;
+    vector-effect: non-scaling-stroke;
   }
 
-  .preview-selected {
-    filter: drop-shadow(0 0 0.5rem rgba(49, 89, 165, 0.8));
-    outline: 3px solid #3159a5;
-    outline-offset: 4px;
+  .selection-boxes rect + rect {
+    stroke: #5b2fc0;
+    stroke-dasharray: 7 4;
+    stroke-width: 2px;
   }
 
   .color-input {
-    @apply h-9 w-full rounded-md border bg-transparent p-0.5;
+    @apply h-9 w-full rounded-md border bg-transparent p-0.5 outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:h-11;
     border-color: var(--input);
+  }
+}
+
+@media (pointer: coarse) {
+  .canvas-bar button {
+    min-width: 2.5rem;
+    min-height: 2.5rem;
   }
 }

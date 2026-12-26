@@ -1,6 +1,6 @@
 import type {
   LayerEditorDocument,
-  LayerEditorHistoryState,
+  LayerEditorLayer,
   LayerEditorSelection,
 } from "@moritzbrantner/layer-editor";
 
@@ -59,6 +59,8 @@ export type ExampleLayerData =
       text?: string;
     };
 
+export type ExampleLayer = LayerEditorLayer<ExampleLayerData>;
+
 export type ExampleDocument = LayerEditorDocument<
   ExampleLayerData,
   Record<string, unknown>,
@@ -66,20 +68,29 @@ export type ExampleDocument = LayerEditorDocument<
 >;
 
 export type ExampleDocuments = Record<ExampleKey, ExampleDocument>;
-export type ExampleHistory = LayerEditorHistoryState<
-  ExampleLayerData,
-  Record<string, unknown>,
-  ExampleSourceData
->;
-export type ExampleHistories = Record<ExampleKey, ExampleHistory>;
 
-export const exampleLabels = {
-  geojson: "GeoJSON",
-  image: "Image",
-  svg: "SVG",
-} satisfies Record<ExampleKey, string>;
+export const exampleKeys = ["geojson", "image", "svg"] as const satisfies readonly ExampleKey[];
 
-export const initialSelection = {
-  layerIds: [],
-  primaryLayerId: null,
-} satisfies LayerEditorSelection;
+export const examples: Record<
+  ExampleKey,
+  { label: string; content: string; tryThis: string; selection: LayerEditorSelection }
+> = {
+  geojson: {
+    label: "Map",
+    content: "A map from GeoJSON, a file format for map data.",
+    tryThis: "Drag Harbor water above Cycle route: it then covers the route.",
+    selection: { layerIds: ["water"], primaryLayerId: "water" },
+  },
+  image: {
+    label: "Photo",
+    content: "A picture with a color tint and a caption on top.",
+    tryThis: "Select Warm tint and change its blend mode.",
+    selection: { layerIds: ["warm-grade"], primaryLayerId: "warm-grade" },
+  },
+  svg: {
+    label: "Drawing",
+    content: "A badge made of SVG vector shapes.",
+    tryThis: "Move Halo to the top of the list and set its blend mode to Multiply.",
+    selection: { layerIds: ["halo"], primaryLayerId: "halo" },
+  },
+};

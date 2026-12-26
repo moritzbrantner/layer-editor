@@ -3,8 +3,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 
 import { App } from "./App";
-import "@moritzbrantner/ui/studio/styles.css";
-import "@moritzbrantner/ui/component-sources.css";
+import { CrashScreen } from "./crash-screen";
 import "@moritzbrantner/layer-editor/styles.css";
 import "./styles.css";
 
@@ -25,8 +24,10 @@ const queryClient = new QueryClient({
 
 createRoot(root).render(
   <StrictMode>
-    <QueryClientProvider client={queryClient}>
-      <App />
-    </QueryClientProvider>
+    <CrashScreen>
+      <QueryClientProvider client={queryClient}>
+        <App />
+      </QueryClientProvider>
+    </CrashScreen>
   </StrictMode>,
 );

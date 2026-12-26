@@ -1,86 +1,91 @@
-import type { LayerEditorLayer, LayerEditorSelection } from "@moritzbrantner/layer-editor";
+import type { LayerEditorBounds, LayerEditorSource } from "@moritzbrantner/layer-editor";
+import { useState } from "react";
 
-import type { ExampleDocument, ExampleKey, ExampleLayerData, GeoFeature } from "./example-types";
+import type { ExampleKey, ExampleLayer, ExampleSourceData, GeoFeature } from "./example-types";
 import {
-  boundsStyle,
-  findSource,
   isGeoJsonSourceData,
   isImageSourceData,
   numberStyle,
   pointsToPath,
   pointsToString,
   stringStyle,
-  visibleLayers,
 } from "./example-utils";
 
-export function ExamplePreview({
-  document,
-  example,
-  selection,
-}: {
-  document: ExampleDocument;
-  example: ExampleKey;
-  selection: LayerEditorSelection;
-}) {
+export const pageSize = { height: 480, width: 760 };
+
+/** What lies under every layer. It is not a layer itself. */
+export function PageBackground({ example }: { example: ExampleKey }) {
   if (example === "geojson") {
-    return <GeoJsonPreview document={document} selection={selection} />;
+    return (
+      <>
+        <defs>
+          <pattern id="street-grid" width="58" height="58" patternUnits="userSpaceOnUse">
+            <path d="M 58 0 L 0 0 0 58" fill="none" stroke="#d5dde3" strokeWidth="1" />
+          </pattern>
+        </defs>
+        <rect {...pageSize} fill="#f4f2e9" rx="10" />
+        <rect {...pageSize} fill="url(#street-grid)" opacity="0.75" rx="10" />
+      </>
+    );
   }
 
-  if (example === "image") {
-    return <ImagePreview document={document} selection={selection} />;
-  }
-
-  return <SvgPreview document={document} selection={selection} />;
+  return <rect {...pageSize} fill={example === "image" ? "#cbd3ce" : "#f7f5ee"} rx="10" />;
 }
 
-function GeoJsonPreview({
-  document,
-  selection,
-}: {
-  document: ExampleDocument;
-  selection: LayerEditorSelection;
-}) {
-  const renderedLayers = visibleLayers(document);
-
-  return (
-    <svg className="geo-preview" role="img" viewBox="0 0 760 480">
-      <defs>
-        <pattern id="street-grid" width="58" height="58" patternUnits="userSpaceOnUse">
-          <path d="M 58 0 L 0 0 0 58" fill="none" stroke="#d5dde3" strokeWidth="1" />
-        </pattern>
-      </defs>
-      <rect width="760" height="480" fill="#f4f2e9" />
-      <rect width="760" height="480" fill="url(#street-grid)" opacity="0.75" />
-      {renderedLayers.map((layer) => {
-        const source = findSource(document, layer.sourceId);
-        if (!source || !isGeoJsonSourceData(source.data)) {
-          return null;
-        }
-
-        return (
-          <g
-            key={layer.id}
-            className={selection.layerIds.includes(layer.id) ? "preview-selected" : undefined}
-            opacity={layer.opacity ?? 1}
-            style={{ mixBlendMode: layer.blendMode }}
-          >
-            {source.data.geojson.features.map((feature, index) => (
-              <GeoFeatureShape key={`${layer.id}-${index}`} feature={feature} layer={layer} />
-            ))}
-          </g>
-        );
-      })}
-    </svg>
-  );
-}
-
-function GeoFeatureShape({
-  feature,
+export function LayerArtwork({
   layer,
+  source,
 }: {
-  feature: GeoFeature;
-  layer: LayerEditorLayer<ExampleLayerData>;
+  layer: ExampleLayer;
+  source: LayerEditorSource<ExampleSourceData> | null;
 }) {
+  switch (layer.data?.kind) {
+    case "geojson":
+      return isGeoJsonSourceData(source?.data)
+        ? source.data.geojson.features.map((feature, index) => (
+            <GeoFeatureShape key={index} feature={feature} layer={layer} />
+          ))
+        : null;
+    case "image":
+      return layer.bounds ? (
+        <Picture
+          bounds={layer.bounds}
+          src={isImageSourceData(source?.data) ? source.data.src : ""}
+        />
+      ) : null;
+    case "image-overlay":
+      return layer.bounds ? (
+        <rect
+          {...rectBounds(layer.bounds)}
+          fill={stringStyle(layer, "fill", "#f1c550")}
+          rx="4"
+          transform={rotation(layer.bounds)}
+        />
+      ) : null;
+    case "image-label":
+      return layer.bounds ? (
+        <g transform={rotation(layer.bounds)}>
+          <rect {...rectBounds(layer.bounds)} fill="#1f2c29" fillOpacity="0.75" />
+          <text
+            dominantBaseline="central"
+            fill={stringStyle(layer, "fill", "#f7f2de")}
+            fontSize="28"
+            fontWeight="800"
+            x={layer.bounds.x + 22}
+            y={layer.bounds.y + layer.bounds.height / 2}
+          >
+            {layer.data.text}
+          </text>
+        </g>
+      ) : null;
+    case "svg-shape":
+      return <Shape layer={layer} data={layer.data} />;
+    default:
+      return null;
+  }
+}
+
+function GeoFeatureShape({ feature, layer }: { feature: GeoFeature; layer: ExampleLayer }) {
   const fill = stringStyle(layer, "fill", "#8fb7ad");
   const stroke = stringStyle(layer, "stroke", "#21443d");
   const strokeWidth = numberStyle(layer, "strokeWidth", 3);
@@ -98,15 +103,19 @@ function GeoFeatureShape({
   }
 
   if (feature.geometry.type === "LineString") {
+    const points = pointsToString(feature.geometry.coordinates);
     return (
-      <polyline
-        fill="none"
-        points={pointsToString(feature.geometry.coordinates)}
-        stroke={stroke}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        strokeWidth={strokeWidth}
-      />
+      <>
+        <polyline
+          fill="none"
+          points={points}
+          stroke={stroke}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          strokeWidth={strokeWidth}
+        />
+        <polyline fill="none" points={points} {...wideHitArea} />
+      </>
     );
   }
 
@@ -114,7 +123,7 @@ function GeoFeatureShape({
 
   return (
     <g>
-      <circle cx={x} cy={y} fill={fill} r="10" stroke={stroke} strokeWidth="3" />
+      <circle cx={x} cy={y} fill={fill} r="10" stroke={stroke} strokeWidth={strokeWidth} />
       {feature.properties?.name ? (
         <text className="map-label" x={x + 16} y={y + 5}>
           {feature.properties.name}
@@ -124,151 +133,95 @@ function GeoFeatureShape({
   );
 }
 
-function ImagePreview({
-  document,
-  selection,
-}: {
-  document: ExampleDocument;
-  selection: LayerEditorSelection;
-}) {
+function Picture({ bounds, src }: { bounds: LayerEditorBounds; src: string }) {
+  const [state, setState] = useState<"failed" | "loading" | "ready">(src ? "loading" : "failed");
+
   return (
-    <div className="image-preview">
-      {visibleLayers(document).map((layer) => {
-        const selected = selection.layerIds.includes(layer.id);
-        const layerStyle = boundsStyle(layer);
-
-        if (layer.data?.kind === "image") {
-          const source = findSource(document, layer.sourceId);
-          if (!source || !isImageSourceData(source.data)) {
-            return null;
-          }
-
-          return (
-            <img
-              key={layer.id}
-              alt={source.data.alt}
-              className={selected ? "preview-selected image-layer" : "image-layer"}
-              src={source.data.src}
-              style={{
-                ...layerStyle,
-                mixBlendMode: layer.blendMode,
-                opacity: layer.opacity ?? 1,
-              }}
-            />
-          );
-        }
-
-        if (layer.data?.kind === "image-overlay") {
-          return (
-            <div
-              key={layer.id}
-              className={selected ? "preview-selected image-overlay" : "image-overlay"}
-              style={{
-                ...layerStyle,
-                background: stringStyle(layer, "fill", "#f1c550"),
-                mixBlendMode: layer.blendMode,
-                opacity: layer.opacity ?? 1,
-              }}
-            />
-          );
-        }
-
-        if (layer.data?.kind === "image-label") {
-          return (
-            <div
-              key={layer.id}
-              className={selected ? "preview-selected image-caption" : "image-caption"}
-              style={{
-                ...layerStyle,
-                color: stringStyle(layer, "fill", "#f7f2de"),
-                opacity: layer.opacity ?? 1,
-              }}
-            >
-              {layer.data.text}
-            </div>
-          );
-        }
-
-        return null;
-      })}
-    </div>
+    <g transform={rotation(bounds)}>
+      {state === "ready" ? null : (
+        <>
+          <rect {...rectBounds(bounds)} fill="#e9ecea" />
+          <text
+            dominantBaseline="central"
+            fill="#31403b"
+            fontSize="20"
+            textAnchor="middle"
+            x={bounds.x + bounds.width / 2}
+            y={bounds.y + bounds.height / 2}
+          >
+            {state === "loading" ? "Loading the picture…" : "The picture could not be loaded."}
+          </text>
+        </>
+      )}
+      {src ? (
+        <image
+          {...rectBounds(bounds)}
+          href={src}
+          preserveAspectRatio="xMidYMid slice"
+          onError={() => setState("failed")}
+          onLoad={() => setState("ready")}
+        />
+      ) : null}
+    </g>
   );
 }
 
-function SvgPreview({
-  document,
-  selection,
+function Shape({
+  data,
+  layer,
 }: {
-  document: ExampleDocument;
-  selection: LayerEditorSelection;
+  data: Extract<ExampleLayer["data"], { kind: "svg-shape" }>;
+  layer: ExampleLayer;
 }) {
+  const { bounds } = layer;
+  const fill = stringStyle(layer, "fill", "#22312f");
+  const paint = {
+    fill,
+    stroke: stringStyle(layer, "stroke", "none"),
+    strokeWidth: numberStyle(layer, "strokeWidth", 0),
+  };
+
+  if (data.shape === "path") {
+    return (
+      <>
+        <path {...paint} d={data.path ?? ""} fill="none" />
+        <path d={data.path ?? ""} fill="none" {...wideHitArea} />
+      </>
+    );
+  }
+  if (!bounds) {
+    return null;
+  }
+  if (data.shape === "rect") {
+    return <rect {...paint} {...rectBounds(bounds)} rx="24" transform={rotation(bounds)} />;
+  }
+  if (data.shape === "circle") {
+    return (
+      <circle
+        {...paint}
+        cx={bounds.x + bounds.width / 2}
+        cy={bounds.y + bounds.height / 2}
+        r={bounds.width / 2}
+      />
+    );
+  }
+
   return (
-    <svg className="svg-preview" role="img" viewBox="0 0 760 480">
-      <rect width="760" height="480" fill="#f7f5ee" />
-      {visibleLayers(document).map((layer) => {
-        if (layer.data?.kind !== "svg-shape") {
-          return null;
-        }
-
-        const selected = selection.layerIds.includes(layer.id);
-        const fill = stringStyle(layer, "fill", "#22312f");
-        const stroke = stringStyle(layer, "stroke", "none");
-        const strokeWidth = numberStyle(layer, "strokeWidth", 0);
-        const commonProps = {
-          className: selected ? "preview-selected" : undefined,
-          fill,
-          opacity: layer.opacity ?? 1,
-          stroke,
-          strokeWidth,
-          style: { mixBlendMode: layer.blendMode },
-        };
-
-        if (layer.data.shape === "rect" && layer.bounds) {
-          return (
-            <rect
-              key={layer.id}
-              {...commonProps}
-              height={layer.bounds.height}
-              rx="24"
-              width={layer.bounds.width}
-              x={layer.bounds.x}
-              y={layer.bounds.y}
-            />
-          );
-        }
-
-        if (layer.data.shape === "circle" && layer.bounds) {
-          return (
-            <circle
-              key={layer.id}
-              {...commonProps}
-              cx={layer.bounds.x + layer.bounds.width / 2}
-              cy={layer.bounds.y + layer.bounds.height / 2}
-              r={layer.bounds.width / 2}
-            />
-          );
-        }
-
-        if (layer.data.shape === "path") {
-          return <path key={layer.id} {...commonProps} d={layer.data.path ?? ""} />;
-        }
-
-        if (layer.data.shape === "text" && layer.bounds) {
-          return (
-            <text
-              key={layer.id}
-              {...commonProps}
-              className={selected ? "preview-selected svg-wordmark" : "svg-wordmark"}
-              x={layer.bounds.x}
-              y={layer.bounds.y}
-            >
-              {layer.data.text}
-            </text>
-          );
-        }
-
-        return null;
-      })}
-    </svg>
+    <text fill={fill} fontSize="74" fontWeight="900" x={bounds.x} y={bounds.y}>
+      {data.text}
+    </text>
   );
+}
+
+/** Makes a thin line easier to hit, without drawing anything. */
+const wideHitArea = { pointerEvents: "stroke", stroke: "transparent", strokeWidth: 22 } as const;
+
+function rectBounds({ height, width, x, y }: LayerEditorBounds) {
+  return { height, width, x, y };
+}
+
+function rotation(bounds: LayerEditorBounds) {
+  return bounds.rotation
+    ? `rotate(${bounds.rotation} ${bounds.x + bounds.width / 2} ${bounds.y + bounds.height / 2})`
+    : undefined;
 }
