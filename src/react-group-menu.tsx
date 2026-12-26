@@ -23,6 +23,7 @@ import {
 import type { ReactNode } from "react";
 
 import type { LayerEditorDocument, LayerEditorGroup } from "./core";
+import { useMenuRename } from "./react-menu-rename";
 import type {
   LayerEditorController,
   LayerEditorGroupActionContext,
@@ -66,6 +67,8 @@ export function LayerEditorGroupMenu<
   renderGroupActions,
   visible,
 }: LayerEditorGroupMenuProps<TLayerData, TGroupData, TSourceData>) {
+  const { onCloseAutoFocus, requestRename } = useMenuRename(beginRename);
+
   if (!features.groupMenus) {
     return null;
   }
@@ -100,8 +103,9 @@ export function LayerEditorGroupMenu<
           align="end"
           aria-label={`${group.label} options`}
           onClick={(event) => event.stopPropagation()}
+          onCloseAutoFocus={onCloseAutoFocus}
         >
-          <DropdownMenuItem disabled={readOnly} onSelect={beginRename}>
+          <DropdownMenuItem disabled={readOnly} onSelect={requestRename}>
             <Pencil aria-hidden="true" size={16} />
             Rename group
           </DropdownMenuItem>

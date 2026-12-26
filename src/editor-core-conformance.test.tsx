@@ -18,7 +18,7 @@ import {
   duplicateLayerEditorLayers,
   groupLayerEditorLayers,
   LayerEditorDocumentValidationError,
-  moveLayerEditorLayer,
+  moveLayerEditorLayerRelativeTo,
   moveLayerEditorLayerToGroup,
   normalizeLayerEditorDocument,
   removeLayerEditorLayers,
@@ -156,8 +156,17 @@ function apply(document: Document, action: Action): Document {
         !(findLayer(document, action.layerId).visible ?? true),
       );
     case "move-up": {
-      const index = document.layers.findIndex((layer) => layer.id === action.layerId);
-      return moveLayerEditorLayer(document, action.layerId, index - 1);
+      // "Up" is one place up in the panel's list, where grouped layers are not next to ungrouped ones.
+      const ungrouped = document.layers.filter(
+        (layer) => !document.groups?.some((group) => group.layerIds.includes(layer.id)),
+      );
+      const index = ungrouped.findIndex((layer) => layer.id === action.layerId);
+      return moveLayerEditorLayerRelativeTo(
+        document,
+        action.layerId,
+        ungrouped[index - 1]!.id,
+        "before",
+      );
     }
     case "move-to-group":
       return moveLayerEditorLayerToGroup(document, action.layerId, action.groupId);

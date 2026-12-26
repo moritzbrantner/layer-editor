@@ -1,6 +1,46 @@
 import { createLayerEditorDocument } from "@moritzbrantner/layer-editor";
 
-import type { ExampleDocument } from "./example-types";
+import type { ExampleDocument, ExampleSourceData, GeoPoint } from "./example-types";
+
+/** Map data for the layers a visitor adds. An area layer without data would be invisible. */
+export const spareAreas = (
+  [
+    [
+      [240, 120],
+      [400, 100],
+      [470, 200],
+      [330, 250],
+      [240, 120],
+    ],
+    [
+      [480, 170],
+      [640, 210],
+      [600, 350],
+      [450, 330],
+      [480, 170],
+    ],
+    [
+      [140, 200],
+      [290, 230],
+      [260, 390],
+      [110, 340],
+      [140, 200],
+    ],
+  ] satisfies GeoPoint[][]
+).map((ring, index) => ({
+  data: {
+    geojson: {
+      features: [
+        { geometry: { coordinates: [ring], type: "Polygon" as const }, type: "Feature" as const },
+      ],
+      type: "FeatureCollection" as const,
+    },
+    kind: "geojson" as const,
+  } satisfies ExampleSourceData,
+  id: `spare-area-${index + 1}`,
+  kind: "geojson",
+  label: `Spare area ${index + 1}`,
+}));
 
 export function createGeoJsonDocument(): ExampleDocument {
   return createLayerEditorDocument({
@@ -51,6 +91,7 @@ export function createGeoJsonDocument(): ExampleDocument {
       },
     ],
     sources: [
+      ...spareAreas,
       {
         data: {
           geojson: {

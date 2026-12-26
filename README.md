@@ -3,6 +3,8 @@
 Standalone layer document primitives and a small React layer panel for generic
 visual composition tools.
 
+Try it in the browser: <https://moritzbrantner.github.io/layer-editor/>.
+
 ```sh
 bun add @moritzbrantner/layer-editor
 ```

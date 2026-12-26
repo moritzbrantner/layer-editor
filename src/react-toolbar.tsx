@@ -193,6 +193,7 @@ export function LayerEditorRootDropZone({
   return (
     <div
       aria-label="Drop layer at root"
+      data-layer-editor-root-drop=""
       className={joinClassNames(
         "mb-layer-editor__drop-zone",
         active && "mb-layer-editor__drop-zone--active",

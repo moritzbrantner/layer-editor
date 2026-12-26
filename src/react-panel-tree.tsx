@@ -94,7 +94,11 @@ export function LayerEditorPanelTree<
   return (
     <div aria-multiselectable="true" role="tree">
       {groups.length === 0 && ungroupedLayers.length === 0 && !hasFilter ? (
-        <p className="mb-layer-editor__empty">No layers.</p>
+        <p className="mb-layer-editor__empty">
+          {features.toolbar && !readOnly
+            ? "No layers. Press + above to add one."
+            : "This document has no layers."}
+        </p>
       ) : null}
       {hasFilter && !hasMatches ? (
         <p className="mb-layer-editor__empty">No matching layers.</p>
