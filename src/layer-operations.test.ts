@@ -77,6 +77,27 @@ describe("@moritzbrantner/layer-editor layer operations", () => {
     expect(removed.groups).toBeUndefined();
   });
 
+  test("groups layers that already are in a group", () => {
+    const grouped = addLayerEditorGroup(document, {
+      id: "content",
+      label: "Content",
+      layerIds: ["background", "mask", "labels"],
+    });
+    const layerIds = (selected: string[]) =>
+      groupLayerEditorLayers(grouped, { id: "new", label: "New", layerIds: selected }).groups?.map(
+        (group) => [group.id, group.layerIds],
+      );
+
+    expect(layerIds(["background"])).toEqual([
+      ["new", ["background"]],
+      ["content", ["mask", "labels"]],
+    ]);
+    expect(layerIds(["mask", "labels"])).toEqual([
+      ["content", ["background"]],
+      ["new", ["mask", "labels"]],
+    ]);
+  });
+
   test("duplicates multiple layers in document order", () => {
     const duplicated = duplicateLayerEditorLayers(document, ["labels", "background"]);
 

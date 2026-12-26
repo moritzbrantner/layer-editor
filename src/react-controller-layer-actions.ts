@@ -6,7 +6,6 @@ import {
   addLayerEditorLayer,
   createLayerEditorUniqueId,
   duplicateLayerEditorLayers,
-  moveLayerEditorLayer,
   moveLayerEditorLayerRelativeTo,
   moveLayerEditorLayerToGroup,
   removeLayerEditorLayers,
@@ -19,7 +18,11 @@ import {
   type LayerEditorSelection,
 } from "./core";
 import type { LayerEditorCommitDocument } from "./react-controller-action-types";
-import { nearestSurvivingLayerSelection } from "./react-controller-utils";
+import {
+  getListedLayerNeighbor,
+  insertLayerAboveSelection,
+  nearestSurvivingLayerSelection,
+} from "./react-controller-utils";
 import type { LayerEditorPanelProps } from "./react-types";
 
 type LayerEditorLayerActionOptions<
@@ -61,7 +64,12 @@ export function useLayerEditorLayerActions<
           label: "Layer",
         } as LayerEditorLayer<TLayerData>);
 
-      commitDocument(addLayerEditorLayer(document, nextLayer), {
+      // A caller that passes a layer decides where it goes. The Add layer command puts the new
+      // layer where it can be seen, above the selected one.
+      const nextDocument = layer
+        ? addLayerEditorLayer(document, nextLayer)
+        : insertLayerAboveSelection(document, nextLayer, resolvedSelection);
+      commitDocument(nextDocument, {
         layerIds: [nextLayer.id],
         primaryLayerId: nextLayer.id,
       });
@@ -141,13 +149,13 @@ export function useLayerEditorLayerActions<
 
   const moveLayer = useCallback(
     (layerId: string, direction: "down" | "up") => {
-      const index = document.layers.findIndex((layer) => layer.id === layerId);
-      if (index < 0) {
+      const neighborId = getListedLayerNeighbor(document, layerId, direction);
+      if (!neighborId) {
         return;
       }
 
-      const targetIndex = direction === "up" ? index - 1 : index + 1;
-      commitDocument(moveLayerEditorLayer(document, layerId, targetIndex));
+      const position = direction === "up" ? "before" : "after";
+      commitDocument(moveLayerEditorLayerRelativeTo(document, layerId, neighborId, position));
     },
     [commitDocument, document],
   );

@@ -119,6 +119,13 @@ export function useLayerEditorPanelInteractions<
 
       if (event.key === "ArrowDown" || event.key === "ArrowUp") {
         event.preventDefault();
+        if (event.altKey) {
+          if (kind === "layer" && layer && resolvedFeatures.keyboardCommands) {
+            controller.moveLayer(layer.id, event.key === "ArrowUp" ? "up" : "down");
+          }
+          return;
+        }
+
         if (kind === "layer" && layer && event.shiftKey) {
           const offset = event.key === "ArrowDown" ? 1 : -1;
           const targetLayerId = getRelativeVisibleLayerId(visibleLayerIds, layer.id, offset);
@@ -207,7 +214,13 @@ export function useLayerEditorPanelInteractions<
         setSelectionAnchorLayerId(layer.id);
       }
     },
-    [controller, readOnly, selectionAnchorLayerId, visibleLayerIds],
+    [
+      controller,
+      readOnly,
+      resolvedFeatures.keyboardCommands,
+      selectionAnchorLayerId,
+      visibleLayerIds,
+    ],
   );
 
   const handlePanelKeyDown = useCallback(

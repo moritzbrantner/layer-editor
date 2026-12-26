@@ -1,7 +1,7 @@
 "use client";
 
 import { Input } from "@moritzbrantner/ui";
-import { ChevronDown, ChevronUp, Eye, EyeOff, Lock, Unlock } from "lucide-react";
+import { ChevronDown, ChevronUp, Eye, EyeOff, GripVertical, Lock, Unlock } from "lucide-react";
 import {
   useRef,
   useState,
@@ -14,7 +14,9 @@ import {
 import type { LayerEditorDocument, LayerEditorLayer, LayerEditorLayerDropPosition } from "./core";
 import { IconButton } from "./react-icon-button";
 import { joinClassNames } from "./react-class-names";
+import { getListedLayerNeighbor } from "./react-controller-utils";
 import { LayerEditorLayerMenu } from "./react-layer-menu";
+import { useLayerTouchReorder } from "./react-touch-reorder";
 import { layerTreeItemKey, treeItemTabIndex } from "./react-tree-keys";
 import type {
   LayerEditorController,
@@ -79,10 +81,18 @@ export function LayerEditorLayerRow<
   const [dropPosition, setDropPosition] = useState<LayerEditorLayerDropPosition | null>(null);
   const itemKey = layerTreeItemKey(layer.id);
   const selected = controller.selection.layerIds.includes(layer.id);
-  const layerIndex = document.layers.findIndex((item) => item.id === layer.id);
   const visible = layer.visible ?? true;
   const locked = layer.locked ?? false;
+  const groupVisible =
+    document.groups?.find((group) => group.layerIds.includes(layer.id))?.visible ?? true;
   const layerMenuOpen = openLayerMenuLayerId === layer.id;
+  const shortcut = (keys: string) => (features.keyboardCommands ? ` (${keys})` : "");
+  const touchReorder = useLayerTouchReorder({
+    controller,
+    layerId: layer.id,
+    onDragLayerChange,
+    onDragStateClear,
+  });
 
   const beginRename = () => {
     if (!readOnly) {
@@ -139,6 +149,7 @@ export function LayerEditorLayerRow<
       className={joinClassNames(
         "mb-layer-editor__layer",
         selected && "mb-layer-editor__layer--selected",
+        !(visible && groupVisible) && "mb-layer-editor__layer--hidden",
         draggedLayerId === layer.id && "mb-layer-editor__layer--dragging",
         dropPosition === "before" && "mb-layer-editor__layer--drop-before",
         dropPosition === "after" && "mb-layer-editor__layer--drop-after",
@@ -155,7 +166,7 @@ export function LayerEditorLayerRow<
       onDragLeave={() => setDropPosition(null)}
       onDragOver={handleDragOver}
       onDragStart={(event) => {
-        if (readOnly) {
+        if (readOnly || touchReorder.isActive()) {
           event.preventDefault();
           return;
         }
@@ -189,6 +200,15 @@ export function LayerEditorLayerRow<
         onTreeItemKeyDown({ event, itemKey, kind: "layer", layer });
       }}
     >
+      {readOnly ? null : (
+        <span
+          aria-hidden="true"
+          className="mb-layer-editor__layer-grip"
+          {...touchReorder.gripProps}
+        >
+          <GripVertical size={16} />
+        </span>
+      )}
       <IconButton
         disabled={readOnly}
         label={`${visible ? "Hide" : "Show"} ${layer.label}`}
@@ -230,6 +250,7 @@ export function LayerEditorLayerRow<
             type="text"
             value={editingLabel}
             onBlur={commitLabelEdit}
+            onFocus={(event) => event.currentTarget.select()}
             onChange={(event) => setEditingLabel(event.target.value)}
             onClick={(event) => event.stopPropagation()}
             onKeyDown={handleLabelKeyDown}
@@ -254,28 +275,30 @@ export function LayerEditorLayerRow<
           visible={visible}
         />
       </div>
-      <IconButton
-        disabled={readOnly || layerIndex <= 0}
-        label={`Move ${layer.label} up`}
-        tooltip="Move layer up"
-        onClick={(event) => {
-          event.stopPropagation();
-          controller.moveLayer(layer.id, "up");
-        }}
-      >
-        <ChevronUp aria-hidden="true" size={16} />
-      </IconButton>
-      <IconButton
-        disabled={readOnly || layerIndex < 0 || layerIndex >= document.layers.length - 1}
-        label={`Move ${layer.label} down`}
-        tooltip="Move layer down"
-        onClick={(event) => {
-          event.stopPropagation();
-          controller.moveLayer(layer.id, "down");
-        }}
-      >
-        <ChevronDown aria-hidden="true" size={16} />
-      </IconButton>
+      <div className="mb-layer-editor__layer-move">
+        <IconButton
+          disabled={readOnly || !getListedLayerNeighbor(document, layer.id, "up")}
+          label={`Move ${layer.label} up`}
+          tooltip={`Move layer up${shortcut("Alt+↑")}`}
+          onClick={(event) => {
+            event.stopPropagation();
+            controller.moveLayer(layer.id, "up");
+          }}
+        >
+          <ChevronUp aria-hidden="true" size={16} />
+        </IconButton>
+        <IconButton
+          disabled={readOnly || !getListedLayerNeighbor(document, layer.id, "down")}
+          label={`Move ${layer.label} down`}
+          tooltip={`Move layer down${shortcut("Alt+↓")}`}
+          onClick={(event) => {
+            event.stopPropagation();
+            controller.moveLayer(layer.id, "down");
+          }}
+        >
+          <ChevronDown aria-hidden="true" size={16} />
+        </IconButton>
+      </div>
     </div>
   );
 }

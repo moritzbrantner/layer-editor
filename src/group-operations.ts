@@ -15,10 +15,32 @@ export function addLayerEditorGroup<
   document: LayerEditorDocument<TLayerData, TGroupData, TSourceData>,
   group: LayerEditorGroup<TGroupData>,
 ) {
+  // A layer is in one group, so the new group takes its layers out of the ones they were in. It
+  // goes next to the first of those: above it when it takes that group's top layer, else below.
+  const groups = document.groups ?? [];
+  const takesFrom = (item: LayerEditorGroup<TGroupData>) =>
+    item.layerIds.some((layerId) => group.layerIds.includes(layerId));
+  const sourceIndex = groups.findIndex(takesFrom);
+  const topLayerId = groups[sourceIndex]?.layerIds[0];
+  const takesTopLayer = topLayerId !== undefined && group.layerIds.includes(topLayerId);
+  const nextGroups = groups.map((item) =>
+    takesFrom(item)
+      ? {
+          ...item,
+          layerIds: item.layerIds.filter((layerId) => !group.layerIds.includes(layerId)),
+        }
+      : item,
+  );
+  nextGroups.splice(
+    sourceIndex < 0 ? groups.length : takesTopLayer ? sourceIndex : sourceIndex + 1,
+    0,
+    group,
+  );
+
   return normalizeLayerEditorDocument(
     {
       ...document,
-      groups: [...(document.groups ?? []), group],
+      groups: nextGroups,
       layers: document.layers.map((layer) =>
         group.layerIds.includes(layer.id) ? { ...layer, parentGroupId: group.id } : layer,
       ),

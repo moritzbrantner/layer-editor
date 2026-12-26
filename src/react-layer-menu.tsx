@@ -10,10 +10,23 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@moritzbrantner/ui";
-import { Copy, Eye, EyeOff, Lock, MoreHorizontal, Pencil, Trash2, Unlock } from "lucide-react";
+import {
+  ChevronDown,
+  ChevronUp,
+  Copy,
+  Eye,
+  EyeOff,
+  Lock,
+  MoreHorizontal,
+  Pencil,
+  Trash2,
+  Unlock,
+} from "lucide-react";
 import type { ReactNode } from "react";
 
 import type { LayerEditorDocument, LayerEditorLayer } from "./core";
+import { getListedLayerNeighbor } from "./react-controller-utils";
+import { useMenuRename } from "./react-menu-rename";
 import type {
   LayerEditorController,
   LayerEditorLayerActionContext,
@@ -57,6 +70,8 @@ export function LayerEditorLayerMenu<
   renderLayerActions,
   visible,
 }: LayerEditorLayerMenuProps<TLayerData, TGroupData, TSourceData>) {
+  const { onCloseAutoFocus, requestRename } = useMenuRename(beginRename);
+
   if (!features.layerMenus) {
     return null;
   }
@@ -90,8 +105,9 @@ export function LayerEditorLayerMenu<
         align="end"
         aria-label={`${layer.label} options`}
         onClick={(event) => event.stopPropagation()}
+        onCloseAutoFocus={onCloseAutoFocus}
       >
-        <DropdownMenuItem disabled={readOnly} onSelect={beginRename}>
+        <DropdownMenuItem disabled={readOnly} onSelect={requestRename}>
           <Pencil aria-hidden="true" size={16} />
           Rename
         </DropdownMenuItem>
@@ -101,6 +117,20 @@ export function LayerEditorLayerMenu<
         >
           <Copy aria-hidden="true" size={16} />
           Duplicate
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          disabled={readOnly || !getListedLayerNeighbor(document, layer.id, "up")}
+          onSelect={() => controller.moveLayer(layer.id, "up")}
+        >
+          <ChevronUp aria-hidden="true" size={16} />
+          Move up
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          disabled={readOnly || !getListedLayerNeighbor(document, layer.id, "down")}
+          onSelect={() => controller.moveLayer(layer.id, "down")}
+        >
+          <ChevronDown aria-hidden="true" size={16} />
+          Move down
         </DropdownMenuItem>
         <DropdownMenuItem
           className="mb-layer-editor__menu-danger"

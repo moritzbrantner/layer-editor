@@ -6,8 +6,19 @@
 
 - Added structural layer replacement primitives for host-defined merge and split workflows while preserving deterministic document order and explicit group placement.
 
+- `LayerEditorPanel` rows can be dragged by touch, by a grip that shows on touch screens, and moved with Alt+↑ and Alt+↓. The layer menu has Move up and Move down.
+- Group rows in `LayerEditorPanel` have buttons to hide and lock the group, and hidden layers are dimmed.
+
+### Fixed
+
+- Moving a layer up or down in `LayerEditorPanel` now moves it one place in the list. In a group, it used to change the drawing order but not the list.
+- Grouping layers that already are in a group now moves them to the new group. It used to do nothing.
+- Rename in the layer and group menus puts the focus into the name field.
+
 ### Changed
 
+- Add layer in `LayerEditorPanel` puts the new layer above the selected one, in its group, instead of at the bottom. `controller.addLayer(layer)` with a layer of your own still appends it.
+- On touch screens, the buttons in `LayerEditorPanel` are 40 px, and the move arrows are in the layer menu only. On other screens the two arrows sit on top of each other, so names have more room.
 - `LayerEditorPanel`'s toolbar now uses the shared `EditorToolbar`, `EditorToolbarGroup`, and `EditorToolbarButton` chrome from `@moritzbrantner/ui`. It is a single Tab stop named "Layer commands" with arrow-key, Home, and End navigation between enabled commands, labelled "Layer actions" and "History" groups, and shortcut hints in the command tooltips when `keyboardCommands` is enabled. `features.toolbar` and `features.historyControls` behave as before, and the `mb-layer-editor__toolbar`, `mb-layer-editor__toolbar-group`, and `mb-layer-editor__icon-button` class hooks remain.
 - Pin prebuilt UI and Editor Core distributions. Consumers can install both packages without running their prepare scripts or overriding nested UI copies.
 - The examples workbench uses `EditorPaneLayout` panes for layers, properties, and the serialized document, with resizable, collapsible docked panes on wide screens and overlay drawers on narrow ones. Layer opacity has an exact percentage input alongside its slider.

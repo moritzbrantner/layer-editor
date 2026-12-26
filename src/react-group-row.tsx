@@ -10,12 +10,13 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@moritzbrantner/ui";
-import { ChevronDown, ChevronUp, Layers } from "lucide-react";
+import { ChevronDown, ChevronRight, Eye, EyeOff, Layers, Lock, Unlock } from "lucide-react";
 import { useRef, useState, type DragEvent, type MouseEvent, type ReactNode } from "react";
 
 import type { LayerEditorDocument, LayerEditorGroup, LayerEditorLayer } from "./core";
 import { joinClassNames } from "./react-class-names";
 import { LayerEditorGroupMenu } from "./react-group-menu";
+import { IconButton } from "./react-icon-button";
 import { LayerEditorGroupDropZone } from "./react-toolbar";
 import { groupTreeItemKey, treeItemTabIndex } from "./react-tree-keys";
 import type {
@@ -179,7 +180,7 @@ export function LayerEditorGroupRow<
                 {expanded ? (
                   <ChevronDown aria-hidden="true" size={16} />
                 ) : (
-                  <ChevronUp aria-hidden="true" size={16} />
+                  <ChevronRight aria-hidden="true" size={16} />
                 )}
               </Button>
             </CollapsibleTrigger>
@@ -188,7 +189,8 @@ export function LayerEditorGroupRow<
         </Tooltip>
         {editingLabel === null ? (
           <span className="mb-layer-editor__group-label" onDoubleClick={beginRename}>
-            <Layers aria-hidden="true" size={16} /> {group.label}
+            <Layers aria-hidden="true" size={16} />
+            <span className="mb-layer-editor__group-name">{group.label}</span>
           </span>
         ) : (
           <Input
@@ -198,6 +200,7 @@ export function LayerEditorGroupRow<
             type="text"
             value={editingLabel}
             onBlur={commitLabelEdit}
+            onFocus={(event) => event.currentTarget.select()}
             onChange={(event) => setEditingLabel(event.target.value)}
             onClick={(event) => event.stopPropagation()}
             onKeyDown={(event) => {
@@ -213,6 +216,28 @@ export function LayerEditorGroupRow<
             }}
           />
         )}
+        <IconButton
+          disabled={readOnly}
+          label={`${visible ? "Hide" : "Show"} group ${group.label}`}
+          tooltip={visible ? "Hide group" : "Show group"}
+          onClick={(event) => {
+            event.stopPropagation();
+            controller.toggleGroupVisibility(group.id);
+          }}
+        >
+          {visible ? <Eye aria-hidden="true" size={16} /> : <EyeOff aria-hidden="true" size={16} />}
+        </IconButton>
+        <IconButton
+          disabled={readOnly}
+          label={`${locked ? "Unlock" : "Lock"} group ${group.label}`}
+          tooltip={locked ? "Unlock group" : "Lock group"}
+          onClick={(event) => {
+            event.stopPropagation();
+            controller.toggleGroupLocked(group.id);
+          }}
+        >
+          {locked ? <Lock aria-hidden="true" size={16} /> : <Unlock aria-hidden="true" size={16} />}
+        </IconButton>
         <LayerEditorGroupMenu
           beginRename={beginRename}
           controller={controller}
