@@ -17,6 +17,7 @@
 
 ### Changed
 
+- Tooltips in `LayerEditorPanel` name shortcuts after the visitor's keyboard: "Ctrl+D", or "⌘D" on Apple devices, instead of "Mod+D". The toolbar buttons carry `aria-keyshortcuts`.
 - Add layer in `LayerEditorPanel` puts the new layer above the selected one, in its group, instead of at the bottom. `controller.addLayer(layer)` with a layer of your own still appends it.
 - On touch screens, the buttons in `LayerEditorPanel` are 40 px, and the move arrows are in the layer menu only. On other screens the two arrows sit on top of each other, so names have more room.
 - `LayerEditorPanel`'s toolbar now uses the shared `EditorToolbar`, `EditorToolbarGroup`, and `EditorToolbarButton` chrome from `@moritzbrantner/ui`. It is a single Tab stop named "Layer commands" with arrow-key, Home, and End navigation between enabled commands, labelled "Layer actions" and "History" groups, and shortcut hints in the command tooltips when `keyboardCommands` is enabled. `features.toolbar` and `features.historyControls` behave as before, and the `mb-layer-editor__toolbar`, `mb-layer-editor__toolbar-group`, and `mb-layer-editor__icon-button` class hooks remain.

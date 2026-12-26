@@ -1,5 +1,6 @@
 "use client";
 
+import { formatEditorShortcutLabel } from "@moenarch/editor-core/hotkeys";
 import { Input } from "@moritzbrantner/ui";
 import { ChevronDown, ChevronUp, Eye, EyeOff, GripVertical, Lock, Unlock } from "lucide-react";
 import {
@@ -86,7 +87,8 @@ export function LayerEditorLayerRow<
   const groupVisible =
     document.groups?.find((group) => group.layerIds.includes(layer.id))?.visible ?? true;
   const layerMenuOpen = openLayerMenuLayerId === layer.id;
-  const shortcut = (keys: string) => (features.keyboardCommands ? ` (${keys})` : "");
+  const shortcut = (keys: string) =>
+    features.keyboardCommands ? ` (${formatEditorShortcutLabel(keys)})` : "";
   const touchReorder = useLayerTouchReorder({
     controller,
     layerId: layer.id,
@@ -278,8 +280,9 @@ export function LayerEditorLayerRow<
       <div className="mb-layer-editor__layer-move">
         <IconButton
           disabled={readOnly || !getListedLayerNeighbor(document, layer.id, "up")}
+          keyShortcuts={features.keyboardCommands ? "Alt+ArrowUp" : undefined}
           label={`Move ${layer.label} up`}
-          tooltip={`Move layer up${shortcut("Alt+↑")}`}
+          tooltip={`Move layer up${shortcut("Alt+ArrowUp")}`}
           onClick={(event) => {
             event.stopPropagation();
             controller.moveLayer(layer.id, "up");
@@ -289,8 +292,9 @@ export function LayerEditorLayerRow<
         </IconButton>
         <IconButton
           disabled={readOnly || !getListedLayerNeighbor(document, layer.id, "down")}
+          keyShortcuts={features.keyboardCommands ? "Alt+ArrowDown" : undefined}
           label={`Move ${layer.label} down`}
-          tooltip={`Move layer down${shortcut("Alt+↓")}`}
+          tooltip={`Move layer down${shortcut("Alt+ArrowDown")}`}
           onClick={(event) => {
             event.stopPropagation();
             controller.moveLayer(layer.id, "down");

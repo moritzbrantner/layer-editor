@@ -54,6 +54,30 @@ describe("@moritzbrantner/layer-editor React panel render and actions", () => {
     expect(globalThis.document.activeElement).toBe(addLayer);
   });
 
+  test.each([
+    { platform: "Linux x86_64", duplicate: "Ctrl+D", moveUp: "Alt+↑" },
+    { platform: "MacIntel", duplicate: "⌘D", moveUp: "⌥↑" },
+  ])("names shortcuts after the keys of $platform", async ({ platform, duplicate, moveUp }) => {
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        disconnect() {}
+        observe() {}
+        unobserve() {}
+      },
+    );
+    const platformSpy = vi.spyOn(window.navigator, "platform", "get").mockReturnValue(platform);
+    render(<LayerEditorPanel document={document} selection={maskSelection} />);
+
+    const button = screen.getByRole("button", { name: "Duplicate selected layers" });
+    expect(button.getAttribute("aria-keyshortcuts")).toBe("Control+D Meta+D");
+    fireEvent.focus(button);
+    expect((await screen.findAllByText(duplicate)).length).toBeGreaterThan(0);
+    fireEvent.focus(screen.getByRole("button", { name: "Move Mask up" }));
+    expect((await screen.findAllByText(`Move layer up (${moveUp})`)).length).toBeGreaterThan(0);
+    platformSpy.mockRestore();
+  });
+
   test("respects toolbar and menu feature flags", () => {
     render(
       <LayerEditorPanel

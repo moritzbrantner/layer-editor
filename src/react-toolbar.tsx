@@ -1,5 +1,6 @@
 "use client";
 
+import { formatEditorShortcutLabel } from "@moenarch/editor-core/hotkeys";
 import {
   Button,
   EditorToolbar,
@@ -12,6 +13,7 @@ import type { DragEvent } from "react";
 
 import type { LayerEditorGroup } from "./core";
 import { joinClassNames } from "./react-class-names";
+import { toAriaKeyShortcuts } from "./react-shortcuts";
 import type {
   LayerEditorController,
   LayerEditorDropTarget,
@@ -31,7 +33,13 @@ export function LayerEditorToolbar<
 }) {
   const hasSelectedLayers = controller.selection.layerIds.length > 0;
   const showHistoryControls = features.historyControls;
-  const shortcut = (hint: string) => (features.keyboardCommands ? hint : undefined);
+  const shortcutProps = (shortcut: string) =>
+    features.keyboardCommands
+      ? {
+          "aria-keyshortcuts": toAriaKeyShortcuts(shortcut),
+          shortcut: formatEditorShortcutLabel(shortcut),
+        }
+      : undefined;
 
   return (
     <EditorToolbar
@@ -55,7 +63,7 @@ export function LayerEditorToolbar<
           disabled={controller.readOnly || !hasSelectedLayers}
           icon={<Copy aria-hidden="true" size={16} />}
           label="Duplicate selected layers"
-          shortcut={shortcut("Mod+D")}
+          {...shortcutProps("Mod+D")}
           onClick={(event) => {
             event.stopPropagation();
             controller.duplicateSelectedLayers();
@@ -66,7 +74,7 @@ export function LayerEditorToolbar<
           disabled={controller.readOnly || !hasSelectedLayers}
           icon={<Trash2 aria-hidden="true" size={16} />}
           label="Delete selected layers"
-          shortcut={shortcut("Delete")}
+          {...shortcutProps("Delete")}
           onClick={(event) => {
             event.stopPropagation();
             controller.removeSelectedLayers();
@@ -77,7 +85,7 @@ export function LayerEditorToolbar<
           disabled={controller.readOnly || !hasSelectedLayers}
           icon={<FolderPlus aria-hidden="true" size={16} />}
           label="Group selected layers"
-          shortcut={shortcut("Mod+G")}
+          {...shortcutProps("Mod+G")}
           onClick={(event) => {
             event.stopPropagation();
             controller.groupSelectedLayers();
@@ -91,7 +99,7 @@ export function LayerEditorToolbar<
             disabled={controller.readOnly || !controller.canUndo}
             icon={<Undo2 aria-hidden="true" size={16} />}
             label="Undo"
-            shortcut={shortcut("Mod+Z")}
+            {...shortcutProps("Mod+Z")}
             onClick={(event) => {
               event.stopPropagation();
               controller.undo();
@@ -102,7 +110,7 @@ export function LayerEditorToolbar<
             disabled={controller.readOnly || !controller.canRedo}
             icon={<Redo2 aria-hidden="true" size={16} />}
             label="Redo"
-            shortcut={shortcut("Mod+Shift+Z")}
+            {...shortcutProps("Mod+Shift+Z")}
             onClick={(event) => {
               event.stopPropagation();
               controller.redo();
