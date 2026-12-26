@@ -6,11 +6,14 @@ import type { MouseEvent, ReactNode } from "react";
 export function IconButton({
   children,
   disabled,
+  keyShortcuts,
   label,
   onClick,
   tooltip,
 }: {
   children: ReactNode;
+  /** The `aria-keyshortcuts` value. */
+  keyShortcuts?: string;
   disabled?: boolean;
   label: string;
   onClick: (event: MouseEvent<HTMLButtonElement>) => void;
@@ -20,6 +23,7 @@ export function IconButton({
     <Tooltip>
       <TooltipTrigger asChild>
         <Button
+          aria-keyshortcuts={keyShortcuts}
           aria-label={label}
           className="mb-layer-editor__icon-button"
           disabled={disabled}

@@ -1,3 +1,4 @@
+import { formatEditorShortcutLabel } from "@moenarch/editor-core/hotkeys";
 import {
   Button,
   Dialog,
@@ -89,24 +90,33 @@ export function SiteLinks({ className = "" }: { className?: string }) {
 }
 
 const layerRows = [
-  ["Select", "Click a row. Ctrl+click adds a row, Shift+click selects a range."],
+  [
+    "Select",
+    `Click a row. ${formatEditorShortcutLabel("Mod")} + click adds a row, Shift + click selects a range.`,
+  ],
   [
     "Reorder",
-    "Drag a row. On a touch screen, drag it by the dots on its left. With the keyboard, press Alt+↑ or Alt+↓.",
+    `Drag a row. On a touch screen, drag it by the dots on its left. With the keyboard, press ${formatEditorShortcutLabel("Alt+ArrowUp")} or ${formatEditorShortcutLabel("Alt+ArrowDown")}.`,
   ],
   ["Rename", "Double-click a name, press F2, or use the ⋯ menu of a row."],
   [
     "Group",
-    "Select layers and press Ctrl+G or the folder button, or drag a layer into a group. Hiding or locking a group applies to all in it.",
+    `Select layers and press ${formatEditorShortcutLabel("Mod+G")} or the folder button, or drag a layer into a group. Hiding or locking a group applies to all in it.`,
   ],
-  ["Duplicate, delete", "Ctrl+D and Delete, or the ⋯ menu of a row."],
+  [
+    "Duplicate, delete",
+    `${formatEditorShortcutLabel("Mod+D")} and ${formatEditorShortcutLabel("Delete")}, or the ⋯ menu of a row.`,
+  ],
 ] as const;
 
 const canvasRows = [
   ["Select", "Click a shape. Locked layers let the click through to what is below."],
   ["Move the view", "Drag, or press the arrow keys."],
   ["Zoom", "Scroll or pinch, or press + and −. 0 shows everything again."],
-  ["Undo, redo", "Ctrl+Z and Ctrl+Shift+Z."],
+  [
+    "Undo, redo",
+    `${formatEditorShortcutLabel("Mod+Z")} and ${formatEditorShortcutLabel("Mod+Shift+Z")}.`,
+  ],
 ] as const;
 
 export function Guide({
@@ -146,8 +156,7 @@ export function Guide({
             <Facts rows={canvasRows} />
           </section>
           <p className="m-0 text-muted-foreground">
-            On a Mac, use Cmd instead of Ctrl. Reloading the page discards your edits. To keep them,
-            download the document as JSON.
+            Reloading the page discards your edits. To keep them, download the document as JSON.
           </p>
           <SiteLinks />
         </div>

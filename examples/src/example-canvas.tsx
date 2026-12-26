@@ -4,6 +4,7 @@ import {
   zoomEditorViewportAtPoint,
   type EditorViewportState,
 } from "@moenarch/editor-core";
+import { formatEditorShortcutLabel } from "@moenarch/editor-core/hotkeys";
 import {
   getLayerEditorRenderStack,
   type LayerEditorController,
@@ -145,14 +146,16 @@ export function ExampleCanvas({
             disabled={!canUndo}
             icon={<Undo2 aria-hidden="true" />}
             label="Undo"
-            shortcut="Mod+Z"
+            aria-keyshortcuts="Control+Z Meta+Z"
+            shortcut={formatEditorShortcutLabel("Mod+Z")}
             onClick={onUndo}
           />
           <EditorToolbarButton
             disabled={!canRedo}
             icon={<Redo2 aria-hidden="true" />}
             label="Redo"
-            shortcut="Mod+Shift+Z"
+            aria-keyshortcuts="Control+Shift+Z Meta+Shift+Z"
+            shortcut={formatEditorShortcutLabel("Mod+Shift+Z")}
             onClick={onRedo}
           />
           <EditorToolbarButton
