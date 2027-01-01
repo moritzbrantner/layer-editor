@@ -24,9 +24,13 @@ type LayerEditorHistoryActionOptions<
   onDocumentChange?: (document: LayerEditorDocument<TLayerData, TGroupData, TSourceData>) => void;
   onHistoryChange?: (history: LayerEditorHistoryState<TLayerData, TGroupData, TSourceData>) => void;
   readOnly: boolean;
-  resolvedSelection: LayerEditorSelection;
 };
 
+/**
+ * Undo and redo restore the selection along with the document: undo the one from before the edit,
+ * redo the one right after it. It reaches the host as every selection does, pruned to the restored
+ * document.
+ */
 export function useLayerEditorHistoryActions<
   TLayerData = Record<string, unknown>,
   TGroupData = Record<string, unknown>,
@@ -39,7 +43,6 @@ export function useLayerEditorHistoryActions<
   onDocumentChange,
   onHistoryChange,
   readOnly,
-  resolvedSelection,
 }: LayerEditorHistoryActionOptions<TLayerData, TGroupData, TSourceData>) {
   const undo = useCallback(() => {
     if (readOnly || !history || !onHistoryChange || !canUndo) {
@@ -49,16 +52,8 @@ export function useLayerEditorHistoryActions<
     const nextHistory = undoLayerEditorHistory(history);
     onHistoryChange(nextHistory);
     onDocumentChange?.(nextHistory.present);
-    emitSelection(nextHistory.present, resolvedSelection);
-  }, [
-    canUndo,
-    emitSelection,
-    history,
-    onDocumentChange,
-    onHistoryChange,
-    readOnly,
-    resolvedSelection,
-  ]);
+    emitSelection(nextHistory.present, nextHistory.selection);
+  }, [canUndo, emitSelection, history, onDocumentChange, onHistoryChange, readOnly]);
 
   const redo = useCallback(() => {
     if (readOnly || !history || !onHistoryChange || !canRedo) {
@@ -68,16 +63,8 @@ export function useLayerEditorHistoryActions<
     const nextHistory = redoLayerEditorHistory(history);
     onHistoryChange(nextHistory);
     onDocumentChange?.(nextHistory.present);
-    emitSelection(nextHistory.present, resolvedSelection);
-  }, [
-    canRedo,
-    emitSelection,
-    history,
-    onDocumentChange,
-    onHistoryChange,
-    readOnly,
-    resolvedSelection,
-  ]);
+    emitSelection(nextHistory.present, nextHistory.selection);
+  }, [canRedo, emitSelection, history, onDocumentChange, onHistoryChange, readOnly]);
 
   return { redo, undo };
 }

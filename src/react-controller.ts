@@ -73,8 +73,11 @@ export function useLayerEditorController<
       }
 
       if (history && onHistoryChange) {
+        // The edit carries the selection around it, which undo and redo restore.
         const nextHistory = commitLayerEditorHistory(history, nextDocument, {
           limit: historyLimit,
+          selectionBefore: resolvedSelection,
+          selectionAfter: nextSelection,
         });
         onHistoryChange(nextHistory);
         onDocumentChange?.(nextHistory.present);
@@ -123,7 +126,6 @@ export function useLayerEditorController<
     onDocumentChange,
     onHistoryChange,
     readOnly,
-    resolvedSelection,
   });
 
   return {

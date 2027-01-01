@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
 
+import type { LayerEditorSelection } from "./core";
 import { createLayerEditorHistory } from "./history";
 import { LayerEditorPanel } from "./react";
 import { document, maskSelection } from "./react-test-fixtures";
@@ -330,6 +331,39 @@ describe("@moritzbrantner/layer-editor React panel render and actions", () => {
         layers: expect.arrayContaining([expect.objectContaining({ id: "layer" })]),
       }),
     );
+  });
+
+  test("Undo selects the layer it restores, and Redo what the edit selected", () => {
+    function Host() {
+      const [history, setHistory] = useState(() => createLayerEditorHistory(document));
+      const [selection, setSelection] = useState<LayerEditorSelection>(maskSelection);
+      return (
+        <LayerEditorPanel
+          document={history.present}
+          features={{ historyControls: true }}
+          history={history}
+          selection={selection}
+          onHistoryChange={setHistory}
+          onSelectionChange={setSelection}
+        />
+      );
+    }
+    const selectedRow = (label: string) =>
+      screen.getByText(label).closest('[role="treeitem"]')?.getAttribute("aria-selected");
+    render(<Host />);
+    expect(selectedRow("Mask")).toBe("true");
+
+    fireEvent.click(screen.getByRole("button", { name: "Delete selected layers" }));
+    expect(screen.queryByText("Mask")).toBeNull();
+    expect(selectedRow("Background")).toBe("true");
+
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(selectedRow("Mask")).toBe("true");
+    expect(selectedRow("Background")).toBe("false");
+
+    fireEvent.click(screen.getByRole("button", { name: "Redo" }));
+    expect(screen.queryByText("Mask")).toBeNull();
+    expect(selectedRow("Background")).toBe("true");
   });
 
   test("read-only panel disables mutation controls", () => {

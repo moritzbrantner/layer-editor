@@ -11,12 +11,14 @@
 
 ### Fixed
 
+- Undo and redo restore the selection along with the document. Undoing a removal selects the restored layer again, and redoing a duplicate selects the copy again. They used to keep whatever was selected at that moment.
 - Moving a layer up or down in `LayerEditorPanel` now moves it one place in the list. In a group, it used to change the drawing order but not the list.
 - Grouping layers that already are in a group now moves them to the new group. It used to do nothing.
 - Rename in the layer and group menus puts the focus into the name field.
 
 ### Changed
 
+- **Breaking:** `LayerEditorHistoryState` carries the selection around each edit: `pastSelections` and `futureSelections`, aligned with `past` and `future`, and `selection`, the one recorded with `present`. `commitLayerEditorHistory` requires `selectionBefore` in its options and takes `selectionAfter`. A history stored without these fields is no longer a history: create a new one with `createLayerEditorHistory`. Hosts that pass `history` and `onHistoryChange` to `LayerEditorPanel` or `useLayerEditorController` need no change. `recordLayerEditorHistorySelectionAfter` is new, for hosts that commit from `onDocumentChange`.
 - Tooltips in `LayerEditorPanel` name shortcuts after the visitor's keyboard: "Ctrl+D", or "⌘D" on Apple devices, instead of "Mod+D". The toolbar buttons carry `aria-keyshortcuts`.
 - Add layer in `LayerEditorPanel` puts the new layer above the selected one, in its group, instead of at the bottom. `controller.addLayer(layer)` with a layer of your own still appends it.
 - On touch screens, the buttons in `LayerEditorPanel` are 40 px, and the move arrows are in the layer menu only. On other screens the two arrows sit on top of each other, so names have more room.
