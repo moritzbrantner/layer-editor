@@ -49,7 +49,7 @@ Editor state describing the currently selected layers or groups. Selection is la
 _Avoid_: Active layer only, document selection, core selection model
 
 **History State**:
-Undo and redo state around layer editor document snapshots. History state is editor workflow state, not document content, audit history, or semantic operation history.
+Undo and redo state around layer editor document snapshots, with the selection before and after each edit. Undo restores an edit's selection from before it along with the document, and redo the one right after it. A selection change alone is not an edit. History state is editor workflow state, not document content, audit history, or semantic operation history, and it is not the current selection, which stays with the host.
 _Avoid_: Audit log, version history, operation log
 
 **Domain Data**:

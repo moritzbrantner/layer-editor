@@ -3,6 +3,8 @@ import {
   canUndoLayerEditorHistory,
   commitLayerEditorHistory,
   createLayerEditorHistory,
+  normalizeLayerEditorSelection,
+  recordLayerEditorHistorySelectionAfter,
   redoLayerEditorHistory,
   undoLayerEditorHistory,
   useLayerEditorController,
@@ -45,6 +47,9 @@ export function useExampleEditor(example: ExampleKey, documents: ExampleDocument
   });
   const [deleted, setDeleted] = useState<{ example: ExampleKey; labels: string[] } | null>(null);
   const lastEdit = useRef<{ history: ExampleHistory; property: string; time: number } | null>(null);
+  // Whether an edit was committed since the last render.
+  const edited = useRef(false);
+  edited.current = false;
 
   const history = histories[example];
   const document = history.present;
@@ -53,8 +58,20 @@ export function useExampleEditor(example: ExampleKey, documents: ExampleDocument
 
   const setHistory = (next: ExampleHistory) =>
     setHistories((current) => ({ ...current, [example]: next }));
-  const setSelection = (next: LayerEditorSelection) =>
+  /**
+   * The panel and the controller report an edit as its document, then the selection it produced.
+   * So a selection that follows an edit before the next render is recorded as that edit's, and
+   * redo selects it again.
+   */
+  const setSelection = (next: LayerEditorSelection) => {
     setSelections((current) => ({ ...current, [example]: next }));
+    if (edited.current) {
+      setHistories((current) => ({
+        ...current,
+        [example]: recordLayerEditorHistorySelectionAfter(current[example], next),
+      }));
+    }
+  };
 
   /** `property` names what a slider, color picker or text field is changing. */
   const commit = (nextDocument: ExampleDocument, property?: string) => {
@@ -64,10 +81,13 @@ export function useExampleEditor(example: ExampleKey, documents: ExampleDocument
       last?.property === property &&
       last.history === history &&
       Date.now() - last.time < sameEditMs;
-    const next = commitLayerEditorHistory(
-      continues ? undoLayerEditorHistory(history) : history,
-      orderLayersLikeList(nextDocument),
-    );
+    const base = continues ? undoLayerEditorHistory(history) : history;
+    const next = commitLayerEditorHistory(base, orderLayersLikeList(nextDocument), {
+      // A continued edit keeps the selection from before its first change.
+      selectionBefore: continues ? base.selection : selection,
+      selectionAfter: selection,
+    });
+    edited.current = next !== base;
     lastEdit.current =
       property === undefined ? null : { history: next, property, time: Date.now() };
 
@@ -78,13 +98,12 @@ export function useExampleEditor(example: ExampleKey, documents: ExampleDocument
     setHistory(next);
   };
 
+  /** Undo and redo bring back the selection of the edit along with its document. */
   const travel = (next: ExampleHistory) => {
-    const returned = next.present.layers
-      .filter((layer) => !document.layers.some((item) => item.id === layer.id))
-      .map((layer) => layer.id);
-    if (returned.length > 0) {
-      setSelection({ layerIds: returned, primaryLayerId: returned[0] });
+    if (next === history) {
+      return;
     }
+    setSelection(normalizeLayerEditorSelection(next.present, next.selection));
     setDeleted(null);
     setHistory(next);
   };

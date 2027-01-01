@@ -114,22 +114,51 @@ import {
 } from "@moritzbrantner/layer-editor/history";
 
 let history = createLayerEditorHistory(document);
-history = commitLayerEditorHistory(history, nextDocument);
+history = commitLayerEditorHistory(history, nextDocument, {
+  selectionBefore: selection,
+  selectionAfter: nextSelection,
+});
 history = undoLayerEditorHistory(history);
+history.selection; // the selection from before the edit
 ```
+
+Each edit carries the selection around it. Undo restores the document and the selection from
+before the edit, redo the document and the selection right after it:
+
+- `selectionBefore` is required. `selectionAfter` defaults to it, for an edit that leaves the
+  selection alone.
+- `history.selection` is the selection recorded with `history.present` by the latest commit, undo
+  or redo. Read it right after one of these steps. It is not the current selection: that stays with
+  the host.
+- A selection change without a document change is not an edit: `commitLayerEditorHistory` then
+  returns the same history.
+- Selections are stored as given. Prune a restored one to the document with
+  `normalizeLayerEditorSelection`.
 
 React panels can also be controlled with the same history state:
 
 ```tsx
 const [history, setHistory] = useState(() => createLayerEditorHistory(document));
+const [selection, setSelection] = useState<LayerEditorSelection>({ layerIds: [] });
 
 <LayerEditorPanel
   document={history.present}
   features={{ historyControls: true }}
   history={history}
+  selection={selection}
   onHistoryChange={setHistory}
+  onSelectionChange={setSelection}
 />;
 ```
+
+The panel and `useLayerEditorController` record the selection with every edit they commit. On
+undo and redo they report the restored selection through `onSelectionChange`, pruned to the
+restored document. Undoing a removal selects the restored layer again, and redoing a duplicate
+selects the copy again.
+
+A host that keeps the history itself and commits from `onDocumentChange` gets the selection an
+edit produced from the `onSelectionChange` that follows it. It records that selection with
+`recordLayerEditorHistorySelectionAfter(history, selection)`.
 
 ## Serialization
 

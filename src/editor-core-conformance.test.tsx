@@ -21,6 +21,7 @@ import {
   moveLayerEditorLayerRelativeTo,
   moveLayerEditorLayerToGroup,
   normalizeLayerEditorDocument,
+  normalizeLayerEditorSelection,
   removeLayerEditorLayers,
   setLayerEditorLayerVisibility,
   translateLayerEditorLayers,
@@ -32,10 +33,7 @@ import {
   type LayerEditorSelection,
 } from "@moritzbrantner/layer-editor/core";
 import {
-  commitLayerEditorHistory,
   createLayerEditorHistory,
-  redoLayerEditorHistory,
-  undoLayerEditorHistory,
   type LayerEditorHistoryState,
 } from "@moritzbrantner/layer-editor/history";
 import {
@@ -54,7 +52,11 @@ import { act, cleanup, fireEvent, render, renderHook, within } from "@testing-li
 import { afterEach, describe, expect, test, vi } from "vitest";
 
 type Document = LayerEditorDocument;
-type History = LayerEditorHistoryState;
+/** What a host keeps for an editor with undo: the history and the selection beside it. */
+type Editor = {
+  history: LayerEditorHistoryState;
+  selection: LayerEditorSelection;
+};
 
 type Action =
   | { type: "add-layer"; layer: LayerEditorLayer }
@@ -185,10 +187,6 @@ function apply(document: Document, action: Action): Document {
   }
 }
 
-function commit(history: History, document: Document): History {
-  return commitLayerEditorHistory(history, document);
-}
-
 const customDataCases = [
   {
     name: "opaque layer, group and source data and style",
@@ -275,9 +273,16 @@ function executeControllerCommand(document: Document, action: Action, readOnly: 
       onSelectionChange: () => {},
     }),
   );
-  const run = (command: (controller: LayerEditorController) => void) =>
-    act(() => command(result.current));
+  runControllerCommand((command) => act(() => command(result.current)), action);
+  unmount();
+  return emitted ?? document;
+}
 
+/** The registered controller command for each suite action. */
+function runControllerCommand(
+  run: (command: (controller: LayerEditorController) => void) => void,
+  action: Action,
+) {
   switch (action.type) {
     case "add-layer":
       run((controller) => controller.addLayer(action.layer));
@@ -320,8 +325,33 @@ function executeControllerCommand(document: Document, action: Action, readOnly: 
       run((controller) => controller.removeLayers(action.layerIds));
       break;
   }
+}
+
+/**
+ * Binds `useLayerEditorController` to the host's history and selection (the wiring that enables
+ * undo and redo), runs commands on it, and returns what the controller reported to the host.
+ */
+function onHistoryController(
+  editor: Editor,
+  commands: (run: (command: (controller: LayerEditorController) => void) => void) => void,
+): Editor {
+  let latest = editor;
+  const { result, unmount } = renderHook(() =>
+    useLayerEditorController({
+      document: editor.history.present,
+      history: editor.history,
+      selection: editor.selection,
+      onHistoryChange: (history) => {
+        latest = { ...latest, history };
+      },
+      onSelectionChange: (selection) => {
+        latest = { ...latest, selection };
+      },
+    }),
+  );
+  commands((command) => act(() => command(result.current)));
   unmount();
-  return emitted ?? document;
+  return latest;
 }
 
 function createDataTransfer() {
@@ -334,17 +364,21 @@ function createDataTransfer() {
 }
 
 /**
- * Renders `LayerEditorPanel` bound to `history` (the host wiring that enables undo/redo), runs a
- * gesture on it, and returns the history the panel last reported.
+ * Renders `LayerEditorPanel` bound to the host's history and selection (the wiring that enables
+ * undo and redo), runs a gesture on it, and returns what the panel last reported.
  */
-function onHistoryPanel(history: History, gesture: (panel: HTMLElement) => void): History {
-  let latest = history;
+function onHistoryPanel(editor: Editor, gesture: (panel: HTMLElement) => void): Editor {
+  let latest = editor;
   const { container, unmount } = render(
     <LayerEditorPanel
-      document={history.present}
-      history={history}
-      onHistoryChange={(next) => {
-        latest = next;
+      document={editor.history.present}
+      history={editor.history}
+      selection={editor.selection}
+      onHistoryChange={(history) => {
+        latest = { ...latest, history };
+      }}
+      onSelectionChange={(selection) => {
+        latest = { ...latest, selection };
       }}
     />,
   );
@@ -357,19 +391,35 @@ function layerRow(panel: HTMLElement, label: string) {
   return within(panel).getByText(label).closest<HTMLElement>('[role="treeitem"]')!;
 }
 
-const suite: EditorConformanceSuite<Document, Action, History, string, never, never, string> = {
+const suite: EditorConformanceSuite<
+  Document,
+  Action,
+  Editor,
+  string,
+  never,
+  LayerEditorSelection,
+  string
+> = {
   createDocument,
   actions,
   apply,
   normalization: { normalize: normalized },
-  // `/history` is the undo stack the panel and controller commit to. It is document-only: see
-  // `notApplicableCapabilities`.
+  // `/history` is the undo stack the controller commits to. Each action runs as its controller
+  // command, and undo and redo restore the selection along with the document (#110).
   history: {
-    create: createLayerEditorHistory,
-    apply: (history, action) => commit(history, apply(history.present, action)),
-    undo: undoLayerEditorHistory,
-    redo: redoLayerEditorHistory,
-    getDocument: (history) => history.present,
+    // A non-empty starting selection keeps the selection check from passing vacuously.
+    create: (document) => ({
+      history: createLayerEditorHistory(document),
+      selection: { layerIds: ["overlay"], primaryLayerId: "overlay" },
+    }),
+    apply: (editor, action) =>
+      onHistoryController(editor, (run) => runControllerCommand(run, action)),
+    undo: (editor) => onHistoryController(editor, (run) => run((controller) => controller.undo())),
+    redo: (editor) => onHistoryController(editor, (run) => run((controller) => controller.redo())),
+    getDocument: (editor) => editor.history.present,
+    // The controller shows the host's selection pruned to the document it shows.
+    getSelection: (editor) =>
+      normalizeLayerEditorSelection(editor.history.present, editor.selection),
   },
   // Export / import of a document file (the versioned envelope).
   serialization: {
@@ -532,8 +582,8 @@ const suite: EditorConformanceSuite<Document, Action, History, string, never, ne
     cancelled: [
       {
         name: "layer drag ended without a drop",
-        cancel: (history) =>
-          onHistoryPanel(history, (panel) => {
+        cancel: (editor) =>
+          onHistoryPanel(editor, (panel) => {
             const dataTransfer = createDataTransfer();
             fireEvent.dragStart(layerRow(panel, "Sticker"), { dataTransfer });
             fireEvent.dragOver(layerRow(panel, "Mask"), { clientY: 1, dataTransfer });
@@ -542,8 +592,8 @@ const suite: EditorConformanceSuite<Document, Action, History, string, never, ne
       },
       {
         name: "layer dropped back onto itself",
-        cancel: (history) =>
-          onHistoryPanel(history, (panel) => {
+        cancel: (editor) =>
+          onHistoryPanel(editor, (panel) => {
             const dataTransfer = createDataTransfer();
             fireEvent.dragStart(layerRow(panel, "Sticker"), { dataTransfer });
             fireEvent.dragOver(layerRow(panel, "Sticker"), { clientY: 1, dataTransfer });
@@ -553,8 +603,8 @@ const suite: EditorConformanceSuite<Document, Action, History, string, never, ne
       },
       {
         name: "inline rename cancelled with Escape",
-        cancel: (history) =>
-          onHistoryPanel(history, (panel) => {
+        cancel: (editor) =>
+          onHistoryPanel(editor, (panel) => {
             const row = layerRow(panel, "Sticker");
             act(() => row.focus());
             fireEvent.keyDown(row, { key: "F2" });
@@ -571,11 +621,6 @@ const suite: EditorConformanceSuite<Document, Action, History, string, never, ne
  * Capabilities without an adapter, and why. Adding one of these adapters means removing it here.
  */
 const notApplicableCapabilities = {
-  "history.getSelection":
-    "`/history` records document snapshots only (CONTEXT.md, History State). The controller keeps " +
-    "selection as host-controlled state beside it and, on undo/redo, prunes the current " +
-    "selection to the restored document instead of restoring the selection of that entry. " +
-    "Known exclusion: moritzbrantner/layer-editor#110.",
   persistence:
     "Layer Editor has no persistence API: hosts own storage and save the document file " +
     "(serializeLayerEditorDocument), which the serialization adapter already covers.",
@@ -596,12 +641,39 @@ describe("editor-core conformance", () => {
   });
 
   test("records every capability it does not adapt", () => {
-    expect(suite.history?.getSelection).toBeUndefined();
+    expect(suite.history?.getSelection).toBeDefined();
     expect(suite.persistence).toBeUndefined();
     expect(suite.dirtyState).toBeUndefined();
     for (const reason of Object.values(notApplicableCapabilities)) {
       expect(reason.length).toBeGreaterThan(0);
     }
+  });
+
+  test("the conformance adapter detects undo and redo that leave the selection alone", () => {
+    // Guards against a vacuous selection check: keeping the current selection, pruned to the
+    // restored document, is what undo and redo did before #110.
+    const history = suite.history!;
+    const keepSelection = (editor: Editor, restored: Editor): Editor => ({
+      ...restored,
+      selection: normalizeLayerEditorSelection(restored.history.present, editor.selection),
+    });
+    const result = checkEditorConformanceSuite({
+      ...suite,
+      history: {
+        ...history,
+        undo: (editor) => keepSelection(editor, history.undo(editor)),
+        redo: (editor) => keepSelection(editor, history.redo(editor)),
+      },
+    });
+
+    expect(result.issues).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          capability: "history",
+          message: expect.stringContaining("initial selection"),
+        }),
+      ]),
+    );
   });
 
   test("the read-only adapter reaches commands that do edit when the controller is writable", () => {
@@ -638,8 +710,8 @@ describe("editor-core conformance", () => {
         cancelled: [
           {
             name: "completed layer drag",
-            cancel: (history) =>
-              onHistoryPanel(history, (panel) => {
+            cancel: (editor) =>
+              onHistoryPanel(editor, (panel) => {
                 const dataTransfer = createDataTransfer();
                 const target = layerRow(panel, "Captions");
                 vi.spyOn(target, "getBoundingClientRect").mockReturnValue(
